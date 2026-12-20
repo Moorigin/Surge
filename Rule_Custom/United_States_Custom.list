@@ -1,7 +1,21 @@
 # label: United_States_Custom
 
 # Application
+PROCESS-NAME,/Applications/Antigravity.app/
 PROCESS-NAME,/Applications/ChatGPT.app/
 PROCESS-NAME,/Applications/Claude.app/
+# Google AI Studio & Gemini
+DOMAIN-SUFFIX,gemini.google.com
+DOMAIN-SUFFIX,gemini.google
+DOMAIN-SUFFIX,gemini.gstatic.com
+DOMAIN-SUFFIX,ai.studio
+DOMAIN-SUFFIX,assistant-s3-pa.googleapis.com
+DOMAIN-WILDCARD,*geminiweb-pa.clients*.google.com
+DOMAIN-WILDCARD,*aistudio*.google.com
+DOMAIN-WILDCARD,*generativelanguage*.googleapis.com
+DOMAIN-WILDCARD,*alkalimakersuite-pa.clients*.google.com
+DOMAIN-WILDCARD,*alkalicore-pa.clients*.google.com
+DOMAIN-WILDCARD,*robinfrontend-pa.googleapis.com
+DOMAIN-WILDCARD,*proactivebackend-pa.googleapis.com
 # Magpie
 DOMAIN-SUFFIX,023168.xyz
