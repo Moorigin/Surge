@@ -1,7 +1,7 @@
 # label: Mainland_China
-# count: 8254
+# count: 8263
 # build: merge_rules.py
-# generated: 2026-12-23T07:09:06.956367Z
+# generated: 2026-12-23T07:23:20.643303Z
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc31.ourdvsss.com
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc3s.ourdvsss.com
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc3z.ourdvsss.com
@@ -2324,6 +2324,7 @@ DOMAIN-SUFFIX,guancha.cn
 DOMAIN-SUFFIX,guangzhou.gd.cn
 DOMAIN-SUFFIX,guoguo-app.com
 DOMAIN-SUFFIX,gzrailway.com.cn
+DOMAIN-SUFFIX,halomt.com
 DOMAIN-SUFFIX,haluan2u.com
 DOMAIN-SUFFIX,hao123.com
 DOMAIN-SUFFIX,hao123.net
@@ -2392,6 +2393,7 @@ DOMAIN-SUFFIX,hisense.com
 DOMAIN-SUFFIX,hisilicon.com
 DOMAIN-SUFFIX,hisilicon.com.cn
 DOMAIN-SUFFIX,hitv.com
+DOMAIN-SUFFIX,holysalt.org
 DOMAIN-SUFFIX,homepod.cn
 DOMAIN-SUFFIX,honawalaan.com
 DOMAIN-SUFFIX,hongmeiti.cn
@@ -3064,6 +3066,8 @@ DOMAIN-SUFFIX,luckyissue.com
 DOMAIN-SUFFIX,ludashi.com
 DOMAIN-SUFFIX,luojilab.com
 DOMAIN-SUFFIX,lyzsxx.com
+DOMAIN-SUFFIX,m-team.cc
+DOMAIN-SUFFIX,m-team.io
 DOMAIN-SUFFIX,m1905.cn
 DOMAIN-SUFFIX,m1905.com
 DOMAIN-SUFFIX,mac-mini.com
@@ -3118,6 +3122,7 @@ DOMAIN-SUFFIX,maidouke.com
 DOMAIN-SUFFIX,mairbeats.com
 DOMAIN-SUFFIX,makeeu.com
 DOMAIN-SUFFIX,mallheadphone.com
+DOMAIN-SUFFIX,manfuz.co
 DOMAIN-SUFFIX,maoercdn.com
 DOMAIN-SUFFIX,maoyan.com
 DOMAIN-SUFFIX,maoyun.tv
@@ -3246,6 +3251,7 @@ DOMAIN-SUFFIX,monstersdebea.com
 DOMAIN-SUFFIX,monstershopcheapbeats.net
 DOMAIN-SUFFIX,monternet.com
 DOMAIN-SUFFIX,moonton.com
+DOMAIN-SUFFIX,moorigin.cn
 DOMAIN-SUFFIX,moreheadphones.com
 DOMAIN-SUFFIX,mr-apple.com.tw
 DOMAIN-SUFFIX,mrw.so
@@ -6433,6 +6439,7 @@ IP-CIDR,183.170.0.0/16
 IP-CIDR,183.172.0.0/14
 IP-CIDR,183.184.0.0/13
 IP-CIDR,183.192.0.0/10
+IP-CIDR,183.36.251.228
 IP-CIDR,183.64.0.0/13
 IP-CIDR,183.78.180.0/22
 IP-CIDR,183.81.180.0/22
@@ -8197,6 +8204,8 @@ IP-CIDR6,240e:ff:9018:100::/60,no-resolve
 IP-CIDR6,240e:ff:f100::/44,no-resolve
 IP-CIDR6,2620:149::/32
 IP-CIDR6,2a01:b740::/32
+PROCESS-NAME,/Applications/Transmission.app/
+PROCESS-NAME,/Applications/UURemote.app/
 PROCESS-NAME,CoreLocationAgent
 PROCESS-NAME,LookupViewService
 PROCESS-NAME,Music

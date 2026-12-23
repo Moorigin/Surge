@@ -1,13 +1,17 @@
 # label: United_States
-# count: 36
+# count: 61
 # build: merge_rules.py
-# generated: 2026-12-23T07:07:27.222329Z
+# generated: 2026-12-23T07:23:20.644322Z
 DOMAIN,lf16-effectcdn.byteeffecttos-g.com
 DOMAIN,lf16-pkgcdn.pitaya-clientai.com
 DOMAIN,p16-tiktokcdn-com.akamaized.net
 DOMAIN,trae-api-sg.mchost.guru
 DOMAIN-KEYWORD,musical.ly
 DOMAIN-KEYWORD,tiktok
+DOMAIN-SUFFIX,023168.xyz
+DOMAIN-SUFFIX,ai.google.dev
+DOMAIN-SUFFIX,ai.studio
+DOMAIN-SUFFIX,anthropic.com
 DOMAIN-SUFFIX,bytedapm.com
 DOMAIN-SUFFIX,bytegecko-i18n.com
 DOMAIN-SUFFIX,byteintlapi.com
@@ -16,6 +20,11 @@ DOMAIN-SUFFIX,capcut.com
 DOMAIN-SUFFIX,capcutapi.com
 DOMAIN-SUFFIX,capcutapi.us
 DOMAIN-SUFFIX,capcutstatic.com
+DOMAIN-SUFFIX,chatgpt.com
+DOMAIN-SUFFIX,clau.de
+DOMAIN-SUFFIX,claude.ai
+DOMAIN-SUFFIX,claude.com
+DOMAIN-SUFFIX,host.livekit.cloud
 DOMAIN-SUFFIX,ibytedtos.com
 DOMAIN-SUFFIX,ibyteimg.com
 DOMAIN-SUFFIX,ipstatp.com
@@ -23,8 +32,12 @@ DOMAIN-SUFFIX,isnssdk.com
 DOMAIN-SUFFIX,marscode.com
 DOMAIN-SUFFIX,muscdn.com
 DOMAIN-SUFFIX,musical.ly
+DOMAIN-SUFFIX,oaistatic.com
+DOMAIN-SUFFIX,oaiusercontent.com
+DOMAIN-SUFFIX,openai.com
 DOMAIN-SUFFIX,sgpstatp.com
 DOMAIN-SUFFIX,snssdk.com
+DOMAIN-SUFFIX,sora.com
 DOMAIN-SUFFIX,tik-tokapi.com
 DOMAIN-SUFFIX,tiktok.com
 DOMAIN-SUFFIX,tiktokcdn-us.com
@@ -36,5 +49,17 @@ DOMAIN-SUFFIX,tiktokv.com
 DOMAIN-SUFFIX,tiktokv.us
 DOMAIN-SUFFIX,trae.ai
 DOMAIN-SUFFIX,ttwebview.com
+DOMAIN-SUFFIX,turn.livekit.cloud
+DOMAIN-WILDCARD,*aistudio*.google.com
+DOMAIN-WILDCARD,*alkalicore-pa.clients*.google.com
+DOMAIN-WILDCARD,*alkalimakersuite-pa.clients*.google.com
+DOMAIN-WILDCARD,*chatgpt*.livekit.cloud
+DOMAIN-WILDCARD,*claude*client.com
+DOMAIN-WILDCARD,*claude*content.com
+DOMAIN-WILDCARD,*generativelanguage*.googleapis.com
+IP-CIDR,160.79.104.0/21,no-resolve
+IP-CIDR6,2607:6bc0::/48,no-resolve
+PROCESS-NAME,/Applications/ChatGPT.app/
+PROCESS-NAME,/Applications/Claude.app/
 PROCESS-NAME,com.zhiliaoapp.musically
 USER-AGENT,TikTok*

@@ -1,18 +1,23 @@
 # label: Hong_Kong
-# count: 1189
+# count: 1224
 # build: merge_rules.py
-# generated: 2026-12-22T22:42:05.091921Z
+# generated: 2026-12-23T07:23:20.644169Z
 DOMAIN,bahamut.akamaized.net
 DOMAIN,bcbolt446c5271-a.akamaihd.net
 DOMAIN,e13252.dscg.akamaiedge.net
 DOMAIN,edge.api.brightcove.com
 DOMAIN,h-netflix.online-metrix.net
 DOMAIN,netflix.com.edgesuite.net
+DOMAIN,paybills.schwab.us.cloud-fdc.com
+DOMAIN,schwab.api.wsod.com
+DOMAIN,schwab.checkfreeweb.com
+DOMAIN,schwabbk.checkfreeweb.com
 DOMAIN,tvbtracking.azurewebsites.net
 DOMAIN-KEYWORD,apiproxy-device-prod-nlb-
 DOMAIN-KEYWORD,dualstack.apiproxy-
 DOMAIN-KEYWORD,dualstack.ichnaea-web-
 DOMAIN-KEYWORD,netflixdnstest
+DOMAIN-SUFFIX,aboutschwab.com
 DOMAIN-SUFFIX,bahamut.com.tw
 DOMAIN-SUFFIX,bigbigchannel.com.hk
 DOMAIN-SUFFIX,bigbigshop.com
@@ -25,6 +30,24 @@ DOMAIN-SUFFIX,flxvpn.net
 DOMAIN-SUFFIX,gamer.com.tw
 DOMAIN-SUFFIX,gvt1.com
 DOMAIN-SUFFIX,hinet.net
+DOMAIN-SUFFIX,lb-static.com
+DOMAIN-SUFFIX,lbctrl.com
+DOMAIN-SUFFIX,lbkg.net
+DOMAIN-SUFFIX,lbkrs.com
+DOMAIN-SUFFIX,lbmkt.ing
+DOMAIN-SUFFIX,longbridge-inc.com
+DOMAIN-SUFFIX,longbridge.cloud
+DOMAIN-SUFFIX,longbridge.cn
+DOMAIN-SUFFIX,longbridge.com
+DOMAIN-SUFFIX,longbridge.global
+DOMAIN-SUFFIX,longbridge.hk
+DOMAIN-SUFFIX,longbridge.sg
+DOMAIN-SUFFIX,longbridge.xyz
+DOMAIN-SUFFIX,longbridgeapp.com
+DOMAIN-SUFFIX,longbridgehk.com
+DOMAIN-SUFFIX,longportapp.cn
+DOMAIN-SUFFIX,longportapp.com
+DOMAIN-SUFFIX,longportapp.hk
 DOMAIN-SUFFIX,mytvsuper.com
 DOMAIN-SUFFIX,mytvsuperlimited.hb.omtrdc.net
 DOMAIN-SUFFIX,mytvsuperlimited.sc.omtrdc.net
@@ -54,6 +77,13 @@ DOMAIN-SUFFIX,nflxsearch.net
 DOMAIN-SUFFIX,nflxso.net
 DOMAIN-SUFFIX,nflxvideo.net
 DOMAIN-SUFFIX,onetrust.com
+DOMAIN-SUFFIX,schwab.com
+DOMAIN-SUFFIX,schwab.net
+DOMAIN-SUFFIX,schwabcdn.com
+DOMAIN-SUFFIX,schwabinstitutional.com
+DOMAIN-SUFFIX,schwabplan.com
+DOMAIN-SUFFIX,tdameritrade.com
+DOMAIN-SUFFIX,thinkorswim.com
 DOMAIN-SUFFIX,tvb.com
 DOMAIN-SUFFIX,tvb.com.au
 DOMAIN-SUFFIX,tvbanywhere.com
@@ -67,6 +97,8 @@ DOMAIN-SUFFIX,us-west-2.amazonaws.com
 DOMAIN-SUFFIX,viblast.com
 DOMAIN-SUFFIX,videos-f.jwpsrv.com
 DOMAIN-SUFFIX,youboranqs01.com
+IP-ASN,1399,no-resolve
+IP-ASN,6949,no-resolve
 IP-CIDR,103.87.204.0/22,no-resolve
 IP-CIDR,107.23.255.0/26,no-resolve
 IP-CIDR,108.128.160.0/23,no-resolve
@@ -396,6 +428,7 @@ IP-CIDR,16.62.7.192/26,no-resolve
 IP-CIDR,16.63.20.0/25,no-resolve
 IP-CIDR,16.63.77.8/29,no-resolve
 IP-CIDR,160.1.128.0/24,no-resolve
+IP-CIDR,162.93.0.0/16,no-resolve
 IP-CIDR,176.34.159.192/26,no-resolve
 IP-CIDR,177.71.207.128/26,no-resolve
 IP-CIDR,18.100.209.192/28,no-resolve
@@ -1164,6 +1197,7 @@ IP-CIDR,66.197.128.0/17,no-resolve
 IP-CIDR,69.53.224.0/19,no-resolve
 IP-CIDR,70.232.86.124/31,no-resolve
 IP-CIDR,70.232.86.126/32,no-resolve
+IP-CIDR,74.114.36.0/22,no-resolve
 IP-CIDR,76.223.104.0/24,no-resolve
 IP-CIDR,76.223.95.0/24,no-resolve
 IP-CIDR,76.223.96.0/21,no-resolve
@@ -1186,6 +1220,7 @@ IP-CIDR6,2607:fb10::/32,no-resolve
 IP-CIDR6,2620:10c:7000::/44,no-resolve
 IP-CIDR6,2a00:86c0::/32,no-resolve
 IP-CIDR6,2a03:5640::/32,no-resolve
+PROCESS-NAME,/Applications/Grok Bot.app/
 PROCESS-NAME,com.netflix.mediaclient
 USER-AGENT,Anime*
 USER-AGENT,Argo*
