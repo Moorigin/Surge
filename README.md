@@ -1,4 +1,4 @@
-# Surge 地区分流规则
+# Surge 自用分流规则
 
 [![Merge Surge Rules 运行状态](https://github.com/Moorigin/Surge/actions/workflows/merge-surge-rules.yml/badge.svg?branch=main)](https://github.com/Moorigin/Surge/actions/workflows/merge-surge-rules.yml)
 [![规则最后更新时间（北京时间）](Rule/badges/updated.svg)](https://github.com/Moorigin/Surge/commits/main/Rule/)
