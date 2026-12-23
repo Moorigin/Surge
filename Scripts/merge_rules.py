@@ -1,204 +1,167 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
+"""Build Surge subscriptions only after all inputs and outputs pass validation."""
 
-import os
 import re
 import sys
-import yaml
-import hashlib
+import time
 import urllib.request
-from urllib.error import URLError, HTTPError
-from collections import OrderedDict, defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
+from http.client import HTTPException
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-CONFIG_PATH = os.path.join(REPO_ROOT, "Config", "rule-sources.yaml")
-OUTPUT_DIR = os.path.join(REPO_ROOT, "Rule")
+import yaml
 
-COMMENT_LINE_RE = re.compile(r'^\s*#')
-INLINE_COMMENT_RE = re.compile(r'\s+#.*$')
-
-# 粗略识别规则类型（仅用于 allow_types 过滤；不做严苛校验）
-RULE_TYPE_RE = re.compile(r'^\s*([A-Z\-]+)\s*,')
-VALID_RULE_PREFIXES = {
-    "DOMAIN","DOMAIN-SUFFIX","DOMAIN-KEYWORD","IP-CIDR","IP-CIDR6",
-    "GEOIP","IP-ASN","PROCESS-NAME","URL-REGEX","RULE-SET"
+ROOT = Path(__file__).resolve().parents[1]
+RULE_TYPES = {
+    "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD",
+    "IP-CIDR", "IP-CIDR6", "GEOIP", "IP-ASN", "PROCESS-NAME",
+    "URL-REGEX", "RULE-SET", "USER-AGENT",
 }
 
-def read_yaml(path):
-    with open(path, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
 
 def fetch_url(url):
-    with urllib.request.urlopen(url, timeout=30) as resp:
-        charset = resp.headers.get_content_charset() or "utf-8"
-        return resp.read().decode(charset, errors="replace")
-
-def read_local(path):
-    with open(path, "r", encoding="utf-8") as f:
-        return f.read()
-
-def normalize_line(line, trim_inline=False, normalize_ws=True):
-    s = line.rstrip("\n\r")
-    if trim_inline:
-        s = INLINE_COMMENT_RE.sub("", s)
-    if normalize_ws:
-        s = re.sub(r'\s+', ' ', s).strip()
-    else:
-        s = s.strip()
-    return s
-
-def rule_type_of(line):
-    m = RULE_TYPE_RE.match(line)
-    if not m:
-        return None
-    return m.group(1)
-
-def iter_rules_from_text(text, strip_comments, trim_inline, normalize_ws, allow_types):
-    for raw in text.splitlines():
-        if COMMENT_LINE_RE.match(raw) or not raw.strip():
-            continue
-        line = normalize_line(raw, trim_inline=trim_inline, normalize_ws=normalize_ws)
-        if not line:
-            continue
-
-        if allow_types:
-            t = rule_type_of(line)
-            if t is None or t not in allow_types:
-                continue
-        yield line
-
-def ensure_dir(path):
-    os.makedirs(path, exist_ok=True)
-
-def write_text(path, content):
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(content)
-
-def sha256_str(s):
-    return hashlib.sha256(s.encode("utf-8")).hexdigest()[:12]
-
-def main():
-    if not os.path.exists(CONFIG_PATH):
-        print(f"[ERROR] config not found: {CONFIG_PATH}", file=sys.stderr)
-        sys.exit(1)
-
-    cfg = read_yaml(CONFIG_PATH) or {}
-    sources = cfg.get("sources", [])
-    options = cfg.get("options", {}) or {}
-
-    sort = bool(options.get("sort", False))
-    deduplicate = options.get("deduplicate", True) is not False
-    normalize_ws = options.get("normalize_whitespace", True) is not False
-    fail_on_missing = bool(options.get("fail_on_missing", False))
-    delete_orphans = options.get("delete_orphan_outputs", True) is not False
-
-    # label -> ordered rule list
-    merged = defaultdict(list)
-
-    # 为去重准备：label -> OrderedSet（用 dict 充当）
-    seen = defaultdict(OrderedDict)
-
-    # 收集当前周期应当产出的 label 名单
-    labels_expected = set()
-
-    for idx, src in enumerate(sources, 1):
-        label = src.get("label")
-        if not label:
-            print(f"[WARN] source[{idx}] missing 'label', skipped.", file=sys.stderr)
-            continue
-        labels_expected.add(label)
-
-        url = src.get("url")
-        path = src.get("path")
-
-        strip_comments = bool(src.get("strip_comments", False))
-        trim_inline = bool(src.get("trim_inline_comments", False))
-        allow_types = src.get("allow_types")
-        if allow_types:
-            allow_types = [t for t in allow_types if t in VALID_RULE_PREFIXES]
-
+    # One initial attempt and three retries. Never publish a partial response.
+    for attempt in range(4):
         try:
-            if url:
-                content = fetch_url(url)
-                origin = f"url:{url}"
-            elif path:
-                real = os.path.join(REPO_ROOT, path) if not os.path.isabs(path) else path
-                if not os.path.exists(real):
-                    msg = f"[{'ERROR' if fail_on_missing else 'WARN'}] local file not found: {real}"
-                    print(msg, file=sys.stderr)
-                    if fail_on_missing:
-                        sys.exit(2)
-                    else:
-                        continue
-                content = read_local(real)
-                origin = f"path:{path}"
-            else:
-                print(f"[WARN] source[{idx}] missing 'url' or 'path', skipped.", file=sys.stderr)
-                continue
-        except (HTTPError, URLError, TimeoutError) as e:
-            msg = f"[{'ERROR' if fail_on_missing else 'WARN'}] fetch failed ({label}): {e}"
-            print(msg, file=sys.stderr)
-            if fail_on_missing:
-                sys.exit(3)
-            else:
-                continue
+            with urllib.request.urlopen(url, timeout=30) as response:
+                if response.status != 200 or response.headers.get_content_type() == "text/html":
+                    raise ValueError(f"unexpected response: {response.status} ({url})")
+                data = response.read()
+                charset = response.headers.get_content_charset() or "utf-8"
+                return data.decode(charset)
+        except (OSError, HTTPException) as exc:
+            if attempt == 3:
+                raise RuntimeError(f"download failed: {url}: {exc}") from exc
+            print(f"[WARN] {url}: {exc}; retry {attempt + 1}/3", file=sys.stderr)
+            time.sleep(2 ** attempt)
 
-        cnt_before = 0
-        cnt_after = 0
-        for rule in iter_rules_from_text(
-            content,
-            strip_comments=strip_comments,
-            trim_inline=trim_inline,
-            normalize_ws=normalize_ws,
-            allow_types=allow_types
-        ):
-            cnt_before += 1
-            if deduplicate:
-                if rule in seen[label]:
-                    continue
-                seen[label][rule] = True
-            merged[label].append(rule)
-            cnt_after += 1
 
-        print(f"[INFO] merged '{label}' <= {origin}  rules: {cnt_after}/{cnt_before}")
+def normalize(line, normalize_ws):
+    return re.sub(r"\s+", " ", line).strip() if normalize_ws else line.strip()
 
-    ensure_dir(OUTPUT_DIR)
 
-    # 清理孤儿输出（label 已不在配置中）
-    if delete_orphans:
-        for fname in os.listdir(OUTPUT_DIR):
-            if not fname.endswith(".list"):
-                continue
-            lab = fname[:-5]
-            if lab not in labels_expected:
-                os.remove(os.path.join(OUTPUT_DIR, fname))
-                print(f"[INFO] removed orphan output: {fname}")
+def rule_type(line):
+    kind, _, value = line.partition(",")
+    if kind.strip() not in RULE_TYPES or not value.partition(",")[0].strip():
+        raise ValueError(f"invalid or unsupported rule: {line[:120]!r}")
+    return kind.strip()
 
-    # 写入输出
+
+def exclusions(items, normalize_ws):
+    if not isinstance(items, list) or not all(isinstance(s, str) for s in items):
+        raise ValueError("exclude must be a list of full rule strings")
+    result = {normalize(item, normalize_ws) for item in items}
+    for line in result:
+        rule_type(line)
+    return result
+
+
+def source_rules(text, src, normalize_ws):
+    allowed = src.get("allow_types", [])
+    if not isinstance(allowed, list) or any(t not in RULE_TYPES for t in allowed):
+        raise ValueError(f"invalid allow_types: {allowed!r}")
+    rules = []
+    for raw in text.lstrip("\ufeff").splitlines():
+        if not raw.strip() or raw.lstrip().startswith(("#", "//", ";")):
+            continue
+        if src.get("trim_inline_comments"):
+            raw = re.sub(r"\s+#.*$", "", raw)
+        line = normalize(raw, normalize_ws)
+        kind = rule_type(line)
+        if not allowed or kind in allowed:
+            rules.append(line)
+    if not rules:
+        raise ValueError("source returned no usable rules")
+    return rules
+
+
+def merge(root, cfg):
+    sources = cfg.get("sources")
+    if not isinstance(sources, list) or not sources:
+        raise ValueError("sources must be a non-empty list")
+    options = cfg.get("options", {})
+    normalize_ws = options.get("normalize_whitespace", True)
+    merged = {}
+    for src in sources:
+        label = src.get("label")
+        if not isinstance(label, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", label):
+            raise ValueError(f"invalid label: {label!r}")
+        if bool(src.get("url")) == bool(src.get("path")):
+            raise ValueError(f"{label}: specify exactly one url or path")
+        merged.setdefault(label, [])
+
+    by_label = cfg.get("exclude", {})
+    if not isinstance(by_label, dict) or set(by_label) - merged.keys():
+        raise ValueError("exclude must map existing labels to lists of rules")
+    blocked = {k: exclusions(v, normalize_ws) for k, v in by_label.items()}
+    for src in sources:
+        label = src["label"]
+        origin = src.get("url") or src["path"]
+        excluded = blocked.get(label, set()) | exclusions(src.get("exclude", []), normalize_ws)
+        try:
+            text = fetch_url(origin) if src.get("url") else (root / origin).read_text(encoding="utf-8")
+            rules = source_rules(text, src, normalize_ws)
+        except (OSError, ValueError, LookupError) as exc:
+            raise ValueError(f"{label} ({origin}): {exc}") from exc
+        kept = [rule for rule in rules if rule not in excluded]
+        merged[label].extend(kept)
+        print(f"[INFO] {label} <= {origin}: {len(rules)} rules, excluded {len(rules) - len(kept)}")
+
     for label, rules in merged.items():
-        content_rules = sorted(rules) if sort else rules
-        header = [
-            f"# label: {label}",
-            f"# count: {len(content_rules)}",
-            f"# build: merge_rules.py",
-            f"# generated: {datetime.utcnow().isoformat()}Z",
-            ""
-        ]
-        body = "\n".join(content_rules) + ("\n" if content_rules else "")
-        output = "\n".join(header) + body
+        if options.get("deduplicate", True):
+            rules = list(dict.fromkeys(rules))
+        merged[label] = sorted(rules) if options.get("sort", False) else rules
+    return merged
 
-        out_path = os.path.join(OUTPUT_DIR, f"{label}.list")
-        write_text(out_path, output)
 
-        print(f"[INFO] wrote {out_path}  sha:{sha256_str(output)}  lines:{len(content_rules)}")
+def publish(directory, merged, options):
+    limit = options.get("max_drop_percent", 20)
+    if type(limit) not in (int, float) or not 0 <= limit <= 100:
+        raise ValueError("max_drop_percent must be between 0 and 100")
+    changes = {}
+    for label, rules in merged.items():
+        path = directory / f"{label}.list"
+        old = path.read_text(encoding="utf-8") if path.exists() else ""
+        previous = [s for s in old.splitlines() if s.strip() and not s.startswith("#")]
+        before, after = len(previous), len(rules)
+        if not after or (before - after) * 100 > limit * before:
+            raise ValueError(f"{label}: {before} -> {after} rules, empty or drop exceeds {limit}%")
+        if previous == rules:
+            print(f"[INFO] {label}: unchanged ({after})")
+            continue
+        stamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        changes[path] = (
+            f"# label: {label}\n# count: {after}\n# build: merge_rules.py\n"
+            f"# generated: {stamp}\n" + "\n".join(rules) + "\n"
+        )
+        print(f"[INFO] {label}: {before} -> {after} rules")
 
-    # 若某些 label 没有任何来源或全部失败，仍写空文件（便于下游感知“变为空了”）
-    for lab in labels_expected:
-        out_path = os.path.join(OUTPUT_DIR, f"{lab}.list")
-        if not os.path.exists(out_path):
-            write_text(out_path, "# empty\n")
-            print(f"[INFO] wrote empty {out_path}")
+    # Validate the entire batch before staging files on the destination filesystem.
+    directory.mkdir(parents=True, exist_ok=True)
+    if changes:
+        with TemporaryDirectory(dir=directory) as staging:
+            for path, content in changes.items():
+                (Path(staging) / path.name).write_text(content, encoding="utf-8", newline="\n")
+            for path in changes:
+                (Path(staging) / path.name).replace(path)
+    if options.get("delete_orphan_outputs") is True:
+        for path in directory.glob("*.list"):
+            if path.stem not in merged:
+                path.unlink()
+                print(f"[INFO] removed orphan output: {path}")
+
+
+def main(root=ROOT):
+    cfg = yaml.safe_load((root / "Config/rule-sources.yaml").read_text(encoding="utf-8"))
+    if not isinstance(cfg, dict) or not isinstance(cfg.get("options", {}), dict):
+        raise ValueError("invalid configuration")
+    publish(root / "Rule", merge(root, cfg), cfg.get("options", {}))
+
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, RuntimeError, ValueError, yaml.YAMLError) as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        sys.exit(1)

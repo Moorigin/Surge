@@ -8,6 +8,7 @@ on:
     paths:
       - "Config/rule-sources.yaml"
       - "Scripts/merge_rules.py"
+      - "Tests/test_merge_rules.py"
       - ".github/workflows/merge-surge-rules.yml"
 
 permissions:
@@ -31,6 +32,9 @@ jobs:
         run: |
           python3 -m pip install --upgrade pip
           pip install pyyaml
+
+      - name: Test rule merging
+        run: python3 -m unittest discover -s Tests
 
       - name: Merge Rules
         run: |

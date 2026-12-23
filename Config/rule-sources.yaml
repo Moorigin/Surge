@@ -1,154 +1,134 @@
 # 每个条目就是一个来源（URL 或本地路径），并声明要合并到哪个 label
 # 同一个 label 下的多个来源将按顺序合并，并去重
+# 自动忽略整行注释。每个来源都必须下载成功且有效，否则不发布本批规则。
 sources:
   # - Mainland China
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/115/115.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/12306/12306.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Alibaba/Alibaba.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Apple/Apple_All.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Baidu/Baidu.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/BiliBili/BiliBili.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/BOC/BOC.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/ByteDance/ByteDance.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/ChinaMobile/ChinaMobile.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/ChinaTelecom/ChinaTelecom.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/ChinaUnicom/ChinaUnicom.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/CMB/CMB.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/DiDi/DiDi.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/GovCN/GovCN.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Huawei/Huawei.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/JingDong/JingDong.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/MeiTuan/MeiTuan.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/NetEase/NetEase.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Pinduoduo/Pinduoduo.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/SFExpress/SFExpress.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/SteamCN/SteamCN.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Tencent/Tencent.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/UnionPay/UnionPay.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/WeChat/WeChat.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/XiaoHongShu/XiaoHongShu.list"
-    strip_comments: true
     trim_inline_comments: true
 
   # - Hong Kong
   - label: "Hong_Kong"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Bahamut/Bahamut.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Hong_Kong"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Netflix/Netflix.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Hong_Kong"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/TVB/TVB.list"
-    strip_comments: true
     trim_inline_comments: true
 
   # - Japan
   - label: "Japan"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Abema/Abema.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Japan"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/DMM/DMM.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "Japan"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Niconico/Niconico.list"
-    strip_comments: true
     trim_inline_comments: true
 
   # - United States
   - label: "United_States"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Anthropic/Anthropic.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "United_States"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/OpenAI/OpenAI.list"
-    strip_comments: true
     trim_inline_comments: true
   - label: "United_States"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/TikTok/TikTok.list"
-    strip_comments: true
     trim_inline_comments: true
 
-# 可选的全局开关
+# 按地区排除自动规则。只匹配规整空白后的完整规则（区分大小写，包含 no-resolve）。
+# 不解析通配符，不影响 Rule_Custom/。留空时不排除任何规则。
+# 例如将下方 United_States: [] 改为
+#   United_States:
+#     - "DOMAIN-SUFFIX,stripe.com"
+#     - "IP-ASN,20473,no-resolve"
+# 如只想从某个来源排除，在该来源的 url 同级添加 exclude: ["DOMAIN-SUFFIX,stripe.com"]。
+# 其他来源仍可提供该规则。所有排除均在去重前执行。
+exclude:
+  Mainland_China: []
+  Hong_Kong: []
+  Japan: []
+  United_States: []
+
 options:
-  sort: true                  # 是否对结果排序（默认 true：保持合并顺序）
-  deduplicate: true           # 是否去重（默认 true，保持首次出现的顺序）
-  normalize_whitespace: true  # 规整空白字符
-  fail_on_missing: false      # 某个来源 404/路径不存在时是否报错失败（默认 false：跳过并告警）
-  delete_orphan_outputs: true # 清理 Rule 目录里已无对应 label 的历史输出文件（默认 true）
+  sort: true                    # 按规则文本排序，关闭后保留来源顺序
+  deduplicate: true             # 同一地区内去重
+  normalize_whitespace: true
+  max_drop_percent: 20          # 相比已发布版本降幅超过此值时停止整批发布，含主动排除
+  delete_orphan_outputs: false  # 移除配置时默认保留原有订阅文件
