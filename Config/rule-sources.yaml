@@ -128,7 +128,6 @@ sources:
 
 # 直接给 sources 中已有的地区添加规则，合并到 Rule/<地区>.list。
 # 每项写一条完整规则，不带策略名。某地区没有自定义规则时可写成 Japan: []。
-# 请在这里维护自定义规则。Rule_Custom/ 仅保留给旧订阅使用，不参与合并。
 custom_rules:
   Mainland_China:
     # Application
@@ -241,7 +240,7 @@ custom_rules:
 
 # 地区级 exclude 同时适用于来源规则和自定义规则，来源内的 exclude 只影响该来源。
 # 只匹配规整空白后的完整规则（区分大小写，包含 no-resolve）。
-# 不解析通配符，不影响 Rule_Custom/。留空时不排除任何规则。
+# 不解析通配符。留空时不排除任何规则。
 # 例如将下方 United_States: [] 改为
 #   United_States:
 #     - "DOMAIN-SUFFIX,stripe.com"
