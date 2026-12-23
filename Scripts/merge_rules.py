@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from http.client import HTTPException
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -17,7 +18,13 @@ RULE_TYPES = {
     "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD",
     "IP-CIDR", "IP-CIDR6", "GEOIP", "IP-ASN", "PROCESS-NAME",
     "URL-REGEX", "RULE-SET", "USER-AGENT",
+    "PROTOCOL", "DEST-PORT", "SRC-PORT", "IN-PORT", "SRC-IP", "DEVICE-NAME",
+    "MAC-ADDRESS", "HOSTNAME-TYPE", "SUBNET", "CELLULAR-RADIO", "CELLULAR-CARRIER",
 }
+SECTION = re.compile(r"\[([^\]]+)\]\s*(?:(?:#|;|//).*)?$")
+DOMAIN_NAME = re.compile(r"\.?[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.[a-z][a-z0-9-]*", re.I)
+MATCH_FLAGS = {"no-resolve", "extended-matching", "include-children"}
+PROFILE_FLAGS = MATCH_FLAGS | {"pre-matching"}
 
 
 def fetch_url(url):
@@ -57,17 +64,106 @@ def exclusions(items, normalize_ws):
     return result
 
 
+def conf_fields(line):
+    """Split Surge fields without breaking quoted regexes or https:// URLs."""
+    fields = []
+    start = 0
+    quote = None
+    escaped = False
+    for i, char in enumerate(line):
+        if escaped:
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif quote:
+            if char == quote:
+                quote = None
+        elif char in "\"'" and not line[start:i].strip():
+            quote = char
+        elif char == ",":
+            fields.append(line[start:i].strip())
+            start = i + 1
+        elif i and line[i - 1].isspace() and line.startswith(("#", ";", "//"), i):
+            line = line[:i]
+            break
+    fields.append(line[start:].strip())
+    if quote or not all(fields):
+        raise ValueError("unclosed quote or empty field")
+    return fields
+
+
+def conf_rules(lines, policies, sectioned):
+    """Convert standalone conditions only. Never follow references from a profile."""
+    active = not sectioned
+    skipped = 0
+    imported_policies = set()
+    for number, line in enumerate(lines, 1):
+        header = SECTION.fullmatch(line)
+        if header:
+            active = header[1].strip().lower() == "rule"
+            continue
+        if not active or not line or line.startswith(("#", ";", "//")):
+            continue
+        kind = line.partition(",")[0].strip().upper()
+        if kind in {"FINAL", "RULE-SET", "DOMAIN-SET", "SCRIPT"}:
+            skipped += 1
+            continue
+        try:
+            fields = conf_fields(line)
+            if not sectioned and len(fields) == 1 and DOMAIN_NAME.fullmatch(fields[0]):
+                host = fields[0]
+                fields = ["DOMAIN-SUFFIX" if host.startswith(".") else "DOMAIN", host.lstrip(".")]
+            if len(fields) < 2 or fields[0].upper() not in RULE_TYPES:
+                raise ValueError("invalid or unsupported rule")
+            kind, value, *tail = fields
+            policy = None
+            if tail and tail[0].lower() not in PROFILE_FLAGS and "=" not in tail[0]:
+                policy = tail.pop(0).strip("\"'")
+            if policies and policy not in policies:
+                continue
+            if policy:
+                imported_policies.add(policy)
+            flags = []
+            for item in tail:
+                if item.lower() in MATCH_FLAGS:
+                    flags.append(item.lower())
+                elif item.lower() != "pre-matching" and "=" not in item:
+                    raise ValueError("unexpected rule parameter")
+            yield ",".join([kind.upper(), value, *flags])
+        except ValueError as exc:
+            raise ValueError(f"conf line {number}: {exc}") from exc
+    if skipped:
+        print(f"[INFO] skipped {skipped} profile-only rules or references")
+    if not policies and len(imported_policies) > 1:
+        print("[WARN] combining multiple policies; set policies to select a subset", file=sys.stderr)
+
+
 def source_rules(text, src, normalize_ws):
     allowed = src.get("allow_types", [])
     if not isinstance(allowed, list) or any(t not in RULE_TYPES for t in allowed):
         raise ValueError(f"invalid allow_types: {allowed!r}")
+    fmt = src.get("format", "auto")
+    if fmt not in ("auto", "list", "conf"):
+        raise ValueError("format must be auto, list or conf")
+    lines = [s.strip() for s in text.lstrip("\ufeff").splitlines()]
+    sectioned = any(SECTION.fullmatch(s) for s in lines)
+    if fmt == "auto":
+        path = urlsplit(src["url"]).path if src.get("url") else src.get("path", "")
+        fmt = "conf" if sectioned or path.lower().endswith(".conf") else "list"
+    policies = src.get("policies", [])
+    if not isinstance(policies, list) or not all(isinstance(p, str) and p for p in policies):
+        raise ValueError("policies must be a list of policy names")
+    if fmt == "conf":
+        lines = conf_rules(lines, policies, sectioned)
+    elif policies:
+        raise ValueError("policies requires a conf source")
     rules = []
-    for raw in text.lstrip("\ufeff").splitlines():
-        if not raw.strip() or raw.lstrip().startswith(("#", "//", ";")):
+    for raw in lines:
+        if not raw or raw.startswith(("#", "//", ";")):
             continue
-        if src.get("trim_inline_comments"):
+        if fmt == "list" and src.get("trim_inline_comments"):
             raw = re.sub(r"\s+#.*$", "", raw)
-        line = normalize(raw, normalize_ws)
+        line = normalize(raw, normalize_ws) if fmt == "list" else raw
         kind = rule_type(line)
         if not allowed or kind in allowed:
             rules.append(line)

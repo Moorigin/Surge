@@ -95,6 +95,83 @@ class MergeTests(unittest.TestCase):
         text = "\ufeff# header\nDOMAIN,x\n" + rule + " # comment"
         self.assertEqual(merger.source_rules(text, src, True), [rule])
 
+    def test_profile_imports_only_rule_section_and_selected_policies(self):
+        text = """\ufeff[General]
+dns-server = system
+[Proxy]
+Proxy = direct
+[Rule] // entries
+DOMAIN,ignore.example,DIRECT
+DOMAIN-SUFFIX, site.example, Proxy, extended-matching  # note
+IP-CIDR6,2001:db8::/32,🇺🇸LAX,no-resolve ; note
+DOMAIN,ads.example,REJECT,pre-matching
+RULE-SET,https://example.org/other.list,Proxy
+DOMAIN-SET,https://example.org/hosts.conf,Proxy
+SCRIPT,helper,Proxy
+FINAL,Proxy
+[Host]
+DOMAIN,wrong.example,Proxy
+"""
+        src = {"url": "https://example.org/profile", "policies": ["Proxy", "🇺🇸LAX"]}
+        self.assertEqual(merger.source_rules(text, src, True), [
+            "DOMAIN-SUFFIX,site.example,extended-matching",
+            "IP-CIDR6,2001:db8::/32,no-resolve",
+        ])
+
+    @patch("Scripts.merge_rules.fetch_url")
+    def test_mix_remote_conf_and_local_list(self, fetch):
+        fetch.return_value = (
+            "DOMAIN,0.example,Proxy\r\nDOMAIN,skip.example,Proxy\r\n"
+            "IP-CIDR,192.0.2.0/24,no-resolve // comment\r\n"
+            "DOMAIN-SUFFIX,other.example,DIRECT\r\n"
+        )
+        self.cfg["sources"].append({
+            "label": "A", "url": "https://example.org/feed.CONF?v=1#latest",
+            "exclude": ["DOMAIN,skip.example"],
+        })
+        self.cfg["exclude"] = {"A": ["DOMAIN-SUFFIX,other.example"]}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:],
+                         self.rules + ["IP-CIDR,192.0.2.0/24,no-resolve"])
+
+    def test_local_domain_set_conf(self):
+        (self.root / "hosts.conf").write_text("a.example # exact\n.b.example\n; note\n")
+        self.cfg["sources"].append({"label": "A", "path": "hosts.conf"})
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:],
+                         self.rules + ["DOMAIN,a.example", "DOMAIN-SUFFIX,b.example"])
+
+    def test_explicit_conf_and_quoted_values(self):
+        regex = r'URL-REGEX,"https://host\.example/a{1,3} # x"'
+        text = (regex + ',"Group, A" // comment\n'
+                'PROCESS-NAME,/Applications/My App.app/,"Group, A",include-children\n'
+                'DOMAIN,ignore.example,"Group, A"')
+        src = {"format": "conf", "policies": ["Group, A"], "trim_inline_comments": True,
+               "allow_types": ["URL-REGEX", "PROCESS-NAME"]}
+        self.assertEqual(merger.source_rules(text, src, True), [
+            regex, "PROCESS-NAME,/Applications/My App.app/,include-children",
+        ])
+
+    def test_invalid_or_empty_conf_does_not_publish(self):
+        old = self.a.read_bytes()
+        self.cfg["sources"].append({"label": "A", "path": "bad.conf"})
+        for text in ("[General]\nkey = value", "[Rule]\nFINAL,DIRECT", "<html>error</html>",
+                     "DOMAIN,ok.example\nDOMAIN,,DIRECT", 'DOMAIN,"broken.example,Proxy'):
+            with self.subTest(text=text):
+                (self.root / "bad.conf").write_text(text)
+                with self.assertRaises(ValueError):
+                    self.build()
+                self.assertEqual(self.a.read_bytes(), old)
+
+    def test_format_override_and_invalid_options(self):
+        text = "DOMAIN,host.example,Proxy"
+        src = {"path": "file.conf", "format": "list"}
+        self.assertEqual(merger.source_rules(text, src, True), [text])
+        for cfg in ({"format": "unknown"}, {"format": "conf", "policies": "Proxy"},
+                    {"format": "conf", "policies": ["DIRECT"]}, {"policies": ["Proxy"]}):
+            with self.subTest(cfg=cfg), self.assertRaises(ValueError):
+                merger.source_rules(text, cfg, True)
+
     @patch("Scripts.merge_rules.time.sleep")
     @patch("Scripts.merge_rules.urllib.request.urlopen")
     def test_retry_exhaustion_preserves_files(self, urlopen, sleep):

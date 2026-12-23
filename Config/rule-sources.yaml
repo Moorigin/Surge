@@ -1,6 +1,17 @@
 # 每个条目就是一个来源（URL 或本地路径），并声明要合并到哪个 label
 # 同一个 label 下的多个来源将按顺序合并，并去重
 # 自动忽略整行注释。每个来源都必须下载成功且有效，否则不发布本批规则。
+# format 默认 auto，按 .conf 后缀或配置段标题识别，也可手动指定 list 或 conf。
+# .conf 支持纯规则、纯域名（前导点表示域名后缀）和完整 Surge 配置的 [Rule] 段。
+# 只保留匹配条件和 no-resolve / extended-matching / include-children 等匹配参数。
+# 跳过 FINAL、RULE-SET、DOMAIN-SET 和 SCRIPT，不展开引用。排除规则按转换后的文本填写。
+# 不指定 policies 时，所有策略（含 DIRECT、REJECT）的条件都会归入 label。
+# 完整配置建议按原策略名筛选。将以下示例放到 sources 下，url 也可换成 path。
+#   - label: "United_States"
+#     url: "https://example.com/profile.conf"
+#     format: conf
+#     policies: ["Proxy", "🇺🇸LAX"]
+#     exclude: ["DOMAIN-SUFFIX,example.org"]
 sources:
   # - Mainland China
   - label: "Mainland_China"
