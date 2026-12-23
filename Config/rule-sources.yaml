@@ -89,6 +89,15 @@ sources:
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/XiaoHongShu/XiaoHongShu.list"
     trim_inline_comments: true
+  - label: "Mainland_China"
+    url: "https://ruleset.skk.moe/List/non_ip/domestic.conf"
+    trim_inline_comments: true
+  - label: "Mainland_China"
+    url: "https://ruleset.skk.moe/List/non_ip/domestic_cdn.conf"
+    trim_inline_comments: true
+  - label: "Mainland_China"
+    url: "https://ruleset.skk.moe/List/ip/china_ip.conf"
+    trim_inline_comments: true
 
   # - Hong Kong
   - label: "Hong_Kong"
@@ -114,12 +123,6 @@ sources:
 
   # - United States
   - label: "United_States"
-    url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Anthropic/Anthropic.list"
-    trim_inline_comments: true
-  - label: "United_States"
-    url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/OpenAI/OpenAI.list"
-    trim_inline_comments: true
-  - label: "United_States"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/TikTok/TikTok.list"
     trim_inline_comments: true
 
@@ -140,6 +143,6 @@ exclude:
 options:
   sort: true                    # 按规则文本排序，关闭后保留来源顺序
   deduplicate: true             # 同一地区内去重
-  normalize_whitespace: true
+  normalize_whitespace: true    # 规范化空白字符
   max_drop_percent: 20          # 相比已发布版本降幅超过此值时停止整批发布，含主动排除
   delete_orphan_outputs: false  # 移除配置时默认保留原有订阅文件
