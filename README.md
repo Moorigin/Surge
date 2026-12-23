@@ -29,8 +29,6 @@ RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/United_State
 RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_China.list,DIRECT
 ```
 
-如果已启用 [Rule Enhancement 模块](Module/Rule_Enhancement.sgmodule)，其中已包含香港、日本和美国三条订阅，无需重复添加。
-
 ## 在 rule-sources.yaml 中维护规则
 
 编辑 [Config/rule-sources.yaml](Config/rule-sources.yaml)。[Rule/](Rule/) 下的文件由 GitHub Actions 生成，手动改动可能在下次合并时被覆盖。
