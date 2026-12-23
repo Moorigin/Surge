@@ -1,1 +1,118 @@
-# Surge
+# Surge 地区分流规则
+
+本仓库将上游规则和自定义规则按地区合并，生成可供 Surge 订阅的 `.list` 文件。每个地区可以单独订阅，使用哪个策略由你的 Surge 配置决定。
+
+## 订阅链接
+
+| 地区 | 规则示例 | 订阅地址 |
+| --- | --- | --- |
+| 中国大陆 | 国内服务、CDN、IPv4 网段 | [Mainland_China.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_China.list) |
+| 香港 | Netflix、TVB、长桥 | [Hong_Kong.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Hong_Kong.list) |
+| 日本 | Abema、DMM、DLsite | [Japan.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Japan.list) |
+| 美国 | TikTok、OpenAI、Anthropic | [United_States.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/United_States.list) |
+
+复制所需的 `RULE-SET` 行到 Surge 配置的 `[Rule]` 段，放在 `FINAL` 之前。将 `🇭🇰HKG`、`🇯🇵JPN`、`🇺🇸LAX` 换成你已有的策略组名。示例中中国大陆使用直连。
+
+```ini
+[Rule]
+RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Hong_Kong.list,🇭🇰HKG,extended-matching
+RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Japan.list,🇯🇵JPN,extended-matching
+RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/United_States.list,🇺🇸LAX,extended-matching
+RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_China.list,DIRECT
+```
+
+如果已启用 [Rule Enhancement 模块](Module/Rule_Enhancement.sgmodule)，其中已包含香港、日本和美国三条订阅，无需重复添加。
+
+## 在 rule-sources.yaml 中维护规则
+
+编辑 [Config/rule-sources.yaml](Config/rule-sources.yaml)。[Rule/](Rule/) 下的文件由 GitHub Actions 生成，手动改动可能在下次合并时被覆盖。
+
+以下示例展示配置片段。请在已有的同名字段下增改条目，保留其他地区的配置。YAML 用空格缩进，地区名与订阅文件名去掉 `.list` 后一致，区分大小写。
+
+### 1. 配置规则来源 `sources`
+
+每个来源用 `label` 指定目标地区。同一地区可以配置多个来源。下面是仓库中已有的 TikTok 来源。
+
+```yaml
+sources:
+  - label: "United_States"
+    url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/TikTok/TikTok.list"
+    trim_inline_comments: true
+```
+
+| 字段 | 用法 |
+| --- | --- |
+| `label` | 目标地区，只能使用英文字母、数字、下划线和短横线。新增地区时先在 `sources` 中声明来源。 |
+| `url` / `path` | 二选一。远程文件填 `url`，仓库内文件填相对于仓库根目录的 `path`。 |
+| `format` | 默认 `auto`。遇到配置段标题或 `.conf` 后缀时按 `conf` 解析，其余按 `list` 解析。也可手动指定。 |
+| `trim_inline_comments` | 设为 `true` 时，去掉 `list` 规则末尾由空白和 `#` 引出的注释。 |
+| `allow_types` | 可选的规则类型列表，例如 `["DOMAIN", "DOMAIN-SUFFIX"]`。留空时保留全部支持的类型。 |
+| `policies` | 仅用于 `conf`。按原策略名筛选，例如 `["Proxy", "🇺🇸LAX"]`。 |
+
+导入完整 Surge 配置时，脚本只读取 `[Rule]` 段，移除策略名，保留 `no-resolve` 等匹配参数，跳过 `FINAL`、`RULE-SET`、`DOMAIN-SET` 和 `SCRIPT`。建议明确填写 `policies`，否则原来指向 `DIRECT` 和 `REJECT` 的条件也会并入同一地区。
+
+### 2. 添加自定义规则 `custom_rules`
+
+找到已有地区，在列表末尾追加规则。每行写一条完整规则，用引号包住，不写策略名。下面三条示例都会进入 `Rule/United_States.list`。
+
+```yaml
+custom_rules:
+  United_States:
+    - "DOMAIN-SUFFIX,example.com"
+    - "PROCESS-NAME,/Applications/Example.app/"
+    - "IP-CIDR,192.0.2.0/24,no-resolve"
+```
+
+自定义规则和来源规则一起排序、去重。某地区不需要自定义规则时，可将该地区设为 `[]`。如果只想撤销一条手动添加的规则，删除对应行即可。若上游也提供了这条规则，使用地区级排除可阻止它再次出现。
+
+### 3. 排除规则 `exclude`
+
+**地区级排除**适用于该地区的所有来源和自定义规则。在顶层 `exclude` 下填写地区名。以下示例会从美国列表中排除两条规则，即使它们也出现在 `custom_rules` 中。
+
+```yaml
+exclude:
+  United_States:
+    - "DOMAIN-SUFFIX,example.com"
+    - "IP-CIDR,192.0.2.0/24,no-resolve"
+```
+
+**来源级排除**只影响指定来源，其他来源和自定义规则仍可提供同一条规则。以已有的 TikTok 条目为例，将 `exclude` 与 `url` 或 `path` 对齐。
+
+```yaml
+sources:
+  - label: "United_States"
+    url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/TikTok/TikTok.list"
+    trim_inline_comments: true
+    exclude:
+      - "DOMAIN-SUFFIX,tiktok.com"
+```
+
+排除在去重前执行，按规整空白后的**整条规则精确匹配**，区分大小写，`*` 不会展开。建议从生成的 `.list` 中复制原行，保留 `no-resolve` 等参数。例如，排除 `DOMAIN-SUFFIX,example.com` 不会移除 `DOMAIN,api.example.com`。
+
+### 4. 调整合并与发布选项 `options`
+
+| 字段 | 当前值 | 作用 |
+| --- | --- | --- |
+| `sort` | `true` | 按规则文本排序。关闭后按来源顺序合并，再追加自定义规则。 |
+| `deduplicate` | `true` | 在同一地区内去除重复规则。 |
+| `normalize_whitespace` | `true` | 合并连续空白，去掉首尾空白。 |
+| `max_drop_percent` | `50` | 单个地区规则数比已发布版本减少超过 50% 时，停止整批发布。恰好减少 50% 可以发布，清空始终被拦截。 |
+| `delete_orphan_outputs` | `false` | 从配置移除某地区后，保留原来的订阅文件。 |
+
+## GitHub Actions 自动更新
+
+[Merge Surge Rules](https://github.com/Moorigin/Surge/actions/workflows/merge-surge-rules.yml) 支持三种触发方式。
+
+| 触发方式 | 运行条件 |
+| --- | --- |
+| 定时 | 计划每天 18:00 UTC 运行，对应北京时间次日 02:00。 |
+| 推送 | 推送的改动涉及 [配置文件](Config/rule-sources.yaml)、[合并脚本](Scripts/merge_rules.py)、[测试文件](Tests/test_merge_rules.py) 或 [工作流文件](.github/workflows/merge-surge-rules.yml) 中的任意一个。 |
+| 手动 | 进入上方工作流页面，点击 **Run workflow**，选择 `main` 并确认运行。 |
+
+如果只更新了 `path` 指向的本地规则文件，可以手动运行工作流立即合并，或等待下次定时任务。
+
+1. 工作流使用 Python 3.11 和 PyYAML，先运行**单元测试**，再读取各来源。遇到网络错误时，首次请求失败后最多重试 3 次。
+2. 脚本按地区**合并和校验**规则，应用排除、去重和排序。任一来源下载失败、没有可用规则，或任一地区触发防误删保护时，工作流会停止发布，保留上一版订阅。
+3. 全部校验通过后，只有 `Rule/` 内容发生变化才会**自动提交并推送**。上述订阅链接指向 `main` 分支，更新后无需更换地址。
+
+排查失败时，打开对应运行的 `build` 日志。查看 **Test rule merging** 判断测试是否通过，再到 **Merge Rules** 搜索 `[ERROR]`，定位失败的来源或触发保护的地区。主动删除或排除的规则也计入降幅。
