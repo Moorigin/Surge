@@ -1,7 +1,7 @@
 # label: Mainland_China
-# count: 8263
+# count: 8265
 # build: merge_rules.py
-# generated: 2026-12-23T07:23:20.643303Z
+# generated: 2026-12-23T22:30:21.202269Z
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc31.ourdvsss.com
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc3s.ourdvsss.com
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc3z.ourdvsss.com
@@ -103,7 +103,6 @@ DOMAIN,ocsp2.globalsign.com
 DOMAIN,p-bstarstatic.akamaized.net
 DOMAIN,p-events-delivery.akamaized.net
 DOMAIN,p.bstarstatic.com
-DOMAIN,registry.npmmirror.com
 DOMAIN,res.viayoo.com
 DOMAIN,shortcloud.weixin.com
 DOMAIN,slife.xy-asia.com
@@ -523,6 +522,8 @@ DOMAIN-SUFFIX,6.cn
 DOMAIN-SUFFIX,6600.org
 DOMAIN-SUFFIX,66law.cn
 DOMAIN-SUFFIX,71.am.com
+DOMAIN-SUFFIX,71edge.com
+DOMAIN-SUFFIX,71edge.net
 DOMAIN-SUFFIX,7766.org
 DOMAIN-SUFFIX,7fresh.com
 DOMAIN-SUFFIX,8008205555.cn
@@ -3961,6 +3962,7 @@ DOMAIN-SUFFIX,wwwmacbookair.com
 DOMAIN-SUFFIX,wx.gtimg.com
 DOMAIN-SUFFIX,wx.qq.com
 DOMAIN-SUFFIX,wxapp.tc.qq.com
+DOMAIN-SUFFIX,wxlivecdn.com
 DOMAIN-SUFFIX,wxs.qq.com
 DOMAIN-SUFFIX,x3322.net
 DOMAIN-SUFFIX,xhscdn.com
