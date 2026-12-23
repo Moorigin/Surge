@@ -14,10 +14,10 @@
 
 | 地区 | 规则示例 | 订阅地址 |
 | --- | --- | --- |
-| 中国大陆 | 国内服务、CDN、IPv4 网段 | [Mainland_China.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_China.list) |
-| 香港 | Netflix、TVB、长桥 | [Hong_Kong.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Hong_Kong.list) |
-| 日本 | Abema、DMM、DLsite | [Japan.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Japan.list) |
-| 美国 | TikTok、OpenAI、Anthropic | [United_States.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/United_States.list) |
+| 中国大陆 | 国内服务、CDN、CN IPv4 网段 | [Mainland_China.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_China.list) |
+| 香港 | Supercell、长桥 | [Hong_Kong.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Hong_Kong.list) |
+| 日本 | DLsite、DMM | [Japan.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Japan.list) |
+| 美国 | Anthropic、OpenAI、TikTok | [United_States.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/United_States.list) |
 
 复制所需的 `RULE-SET` 行到 Surge 配置的 `[Rule]` 段，放在 `FINAL` 之前。将 `🇭🇰HKG`、`🇯🇵JPN`、`🇺🇸LAX` 换成你已有的策略组名。示例中中国大陆使用直连。
 
