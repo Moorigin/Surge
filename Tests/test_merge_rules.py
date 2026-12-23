@@ -1,6 +1,7 @@
 import io
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from contextlib import redirect_stdout, redirect_stderr
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -29,6 +30,38 @@ class MergeTests(unittest.TestCase):
         (self.root / "Config/rule-sources.yaml").write_text(yaml.safe_dump(self.cfg))
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             merger.main(self.root)
+
+    def test_badges_count_rules_and_use_latest_beijing_time(self):
+        for label, stamp in [("Japan", "2026-02-01T17:30:00Z"),
+                             ("Hong_Kong", "2026-02-01T08:00:00Z")]:
+            (self.out / f"{label}.list").write_text(
+                f"# generated: {stamp}\n# count: 999\n\nDOMAIN,one.example\nDOMAIN,two.example\n")
+        merger.update_badges(self.out)
+        badges = self.out / "badges"
+
+        def title(name):
+            return ET.parse(badges / f"{name}.svg").getroot().get("aria-label")
+
+        self.assertEqual(title("Japan"), "日本 2")
+        self.assertEqual(title("Hong_Kong"), "香港 2")
+        self.assertEqual(title("updated"), "最后更新 2026-02-02 01:30 UTC+8")
+        before = {p: p.read_bytes() for p in badges.iterdir()}
+        merger.update_badges(self.out)
+        self.assertEqual({p: p.read_bytes() for p in badges.iterdir()}, before)
+
+    def test_badges_follow_successful_publications_only(self):
+        self.cfg["sources"][0]["label"] = "Japan"
+        self.build()
+        badges = self.out / "badges"
+        self.assertIn("日本 5", (badges / "Japan.svg").read_text())
+        self.cfg["custom_rules"] = {"Japan": ["DOMAIN,new.example"]}
+        self.build()
+        self.assertIn("日本 6", (badges / "Japan.svg").read_text())
+        before = {p: p.read_bytes() for p in badges.iterdir()}
+        self.cfg["exclude"] = {"Japan": self.rules}
+        with self.assertRaises(ValueError):
+            self.build()
+        self.assertEqual({p: p.read_bytes() for p in badges.iterdir()}, before)
 
     def test_unchanged_preserves_existing_header_and_bytes(self):
         old = "# generated: old timestamp\n" + "\n".join(self.rules) + "\n"

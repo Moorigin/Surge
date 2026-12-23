@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="70" height="20" role="img" aria-label="美国 61">
+  <title>美国 61</title>
+  <rect width="70" height="20" rx="4" fill="#374151"/>
+  <rect x="40" width="30" height="20" rx="4" fill="#2563ac"/>
+  <rect x="40" width="4" height="20" fill="#2563ac"/>
+  <g fill="white" text-anchor="middle" font-family="Verdana,Arial,sans-serif" font-size="11">
+    <text x="20.0" y="14">美国</text>
+    <text x="55.0" y="14">61</text>
+  </g>
+</svg>

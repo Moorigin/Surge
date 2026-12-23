@@ -5,7 +5,8 @@ import re
 import sys
 import time
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from html import escape
 from http.client import HTTPException
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,6 +15,12 @@ from urllib.parse import urlsplit
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+BADGE_REGIONS = {
+    "Mainland_China": ("中国大陆", "#b45309"),
+    "Hong_Kong": ("香港", "#be3455"),
+    "Japan": ("日本", "#7953b4"),
+    "United_States": ("美国", "#2563ac"),
+}
 RULE_TYPES = {
     "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD",
     "IP-CIDR", "IP-CIDR6", "GEOIP", "IP-ASN", "PROCESS-NAME",
@@ -278,11 +285,55 @@ def publish(directory, merged, options):
                 print(f"[INFO] removed orphan output: {path}")
 
 
+def badge_svg(label, value, color):
+    # Chinese labels and ASCII values use different character widths.
+    left, right = 16 + 12 * len(label), 16 + 7 * len(value)
+    title = escape(f"{label} {value}", quote=True)
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{left + right}" height="20" role="img" aria-label="{title}">
+  <title>{title}</title>
+  <rect width="{left + right}" height="20" rx="4" fill="#374151"/>
+  <rect x="{left}" width="{right}" height="20" rx="4" fill="{color}"/>
+  <rect x="{left}" width="4" height="20" fill="{color}"/>
+  <g fill="white" text-anchor="middle" font-family="Verdana,Arial,sans-serif" font-size="11">
+    <text x="{left / 2}" y="14">{escape(label)}</text>
+    <text x="{left + right / 2}" y="14">{escape(value)}</text>
+  </g>
+</svg>
+'''
+
+
+def update_badges(directory):
+    """Reflect the published files, even when a scheduled run changes nothing."""
+    badges = directory / "badges"
+    generated = []
+    for region, (label, color) in BADGE_REGIONS.items():
+        path = directory / f"{region}.list"
+        if not path.exists():
+            continue
+        lines = path.read_text(encoding="utf-8").splitlines()
+        count = sum(1 for line in lines if line.strip() and not line.startswith("#"))
+        for line in lines:
+            if line.startswith("# generated: "):
+                stamp = line.removeprefix("# generated: ").replace("Z", "+00:00")
+                try:
+                    generated.append(datetime.fromisoformat(stamp))
+                except ValueError:
+                    print(f"[WARN] ignoring invalid timestamp in {path.name}", file=sys.stderr)
+                break
+        badges.mkdir(exist_ok=True)
+        (badges / f"{region}.svg").write_text(badge_svg(label, f"{count:,}", color), encoding="utf-8")
+    if generated:
+        latest = max(generated).astimezone(timezone(timedelta(hours=8)))
+        svg = badge_svg("最后更新", latest.strftime("%Y-%m-%d %H:%M UTC+8"), "#08796b")
+        (badges / "updated.svg").write_text(svg, encoding="utf-8")
+
+
 def main(root=ROOT):
     cfg = yaml.safe_load((root / "Config/rule-sources.yaml").read_text(encoding="utf-8"))
     if not isinstance(cfg, dict) or not isinstance(cfg.get("options", {}), dict):
         raise ValueError("invalid configuration")
     publish(root / "Rule", merge(root, cfg), cfg.get("options", {}))
+    update_badges(root / "Rule")
 
 
 if __name__ == "__main__":

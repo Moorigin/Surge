@@ -1,5 +1,13 @@
 # Surge 地区分流规则
 
+[![Merge Surge Rules 运行状态](https://github.com/Moorigin/Surge/actions/workflows/merge-surge-rules.yml/badge.svg?branch=main)](https://github.com/Moorigin/Surge/actions/workflows/merge-surge-rules.yml)
+[![规则最后更新时间（北京时间）](Rule/badges/updated.svg)](https://github.com/Moorigin/Surge/commits/main/Rule/)
+
+[![中国大陆规则数](Rule/badges/Mainland_China.svg)](Rule/Mainland_China.list)
+[![香港规则数](Rule/badges/Hong_Kong.svg)](Rule/Hong_Kong.list)
+[![日本规则数](Rule/badges/Japan.svg)](Rule/Japan.list)
+[![美国规则数](Rule/badges/United_States.svg)](Rule/United_States.list)
+
 本仓库将上游规则和自定义规则按地区合并，生成可供 Surge 订阅的 `.list` 文件。每个地区可以单独订阅，使用哪个策略由你的 Surge 配置决定。
 
 ## 订阅链接
@@ -100,6 +108,8 @@ sources:
 | `delete_orphan_outputs` | `false` | 从配置移除某地区后，保留原来的订阅文件。 |
 
 ## GitHub Actions 自动更新
+
+顶部的状态徽章显示 `main` 分支的工作流状态。地区徽章统计各订阅文件中的实际规则条数，点击可查看列表。最后更新时间取四个地区中最近一次规则变更的北京时间，检查后内容未变时保留原时间。
 
 [Merge Surge Rules](https://github.com/Moorigin/Surge/actions/workflows/merge-surge-rules.yml) 支持三种触发方式。
 
