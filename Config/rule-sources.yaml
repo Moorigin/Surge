@@ -126,7 +126,20 @@ sources:
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/TikTok/TikTok.list"
     trim_inline_comments: true
 
-# 按地区排除自动规则。只匹配规整空白后的完整规则（区分大小写，包含 no-resolve）。
+# 直接给 sources 中已有的地区添加规则，合并到 Rule/<地区>.list。
+# 每项写一条完整规则，不带策略名。无需添加时保留 []，不影响 Rule_Custom/。
+# 例如把 custom_rules 下的 United_States: [] 替换为以下三行并去掉行首的 "# "。
+#   United_States:
+#     - "DOMAIN-SUFFIX,example.com"
+#     - "IP-CIDR,192.0.2.0/24,no-resolve"
+custom_rules:
+  Mainland_China: []
+  Hong_Kong: []
+  Japan: []
+  United_States: []
+
+# 地区级 exclude 同时适用于来源规则和自定义规则，来源内的 exclude 只影响该来源。
+# 只匹配规整空白后的完整规则（区分大小写，包含 no-resolve）。
 # 不解析通配符，不影响 Rule_Custom/。留空时不排除任何规则。
 # 例如将下方 United_States: [] 改为
 #   United_States:
@@ -144,5 +157,5 @@ options:
   sort: true                    # 按规则文本排序，关闭后保留来源顺序
   deduplicate: true             # 同一地区内去重
   normalize_whitespace: true    # 规范化空白字符
-  max_drop_percent: 20          # 相比已发布版本降幅超过此值时停止整批发布，含主动排除
+  max_drop_percent: 50          # 单个地区规则减少超过 50% 或清空时停止整批发布，恰好 50% 放行
   delete_orphan_outputs: false  # 移除配置时默认保留原有订阅文件

@@ -68,7 +68,55 @@ class MergeTests(unittest.TestCase):
                     self.build()
                 self.assertEqual(self.a.read_bytes(), before)
 
+    def test_custom_rules_merge_by_label_and_respect_exclusion_scope(self):
+        extra = "IP-CIDR,192.0.2.0/24,no-resolve"
+        self.cfg["sources"][0]["exclude"] = [self.rules[0]]
+        self.cfg["sources"].append({"label": "B", "path": "input.list"})
+        self.cfg["custom_rules"] = {
+            "A": [extra, self.rules[0], self.rules[1], "DOMAIN,ignore.example", extra],
+            "B": [],
+        }
+        self.cfg["exclude"] = {"A": ["DOMAIN,ignore.example"]}
+        self.cfg["options"] = {"sort": True}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], sorted(self.rules + [extra]))
+        self.assertEqual((self.out / "B.list").read_text().splitlines()[4:], self.rules)
+
+    def test_custom_rules_keep_order_and_duplicates_when_requested(self):
+        extra = ['URL-REGEX,"https://example.org/a{1,3}"', self.rules[0]]
+        self.cfg["custom_rules"] = {"A": extra}
+        self.cfg["options"] = {"deduplicate": False, "sort": False}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + extra)
+
+    def test_invalid_custom_rules_preserve_published_output(self):
+        before = self.a.read_bytes()
+        invalid = [None, self.rules, {"typo": []}, {"A": "DOMAIN,example.org"},
+                   {"A": [123]}, {"A": ["DOMAIN,"]}, {"A": ["BAD,example.org"]},
+                   {"A": ["DOMAIN,a.example\nDOMAIN,b.example"]},
+                   {"A": ["DOMAIN,example.org,DIRECT"]}]
+        for value in invalid:
+            with self.subTest(value=value):
+                self.cfg["custom_rules"] = value
+                with self.assertRaisesRegex(ValueError, "custom_rules"):
+                    self.build()
+                self.assertEqual(self.a.read_bytes(), before)
+
+    def test_default_allows_half_drop_but_blocks_more(self):
+        self.cfg["custom_rules"] = {"A": ["DOMAIN,extra.example"]}
+        self.build()
+        before = self.a.read_bytes()
+        self.cfg["custom_rules"] = {"A": []}
+        self.cfg["exclude"] = {"A": self.rules[:3]}
+        with self.assertRaisesRegex(ValueError, "6 -> 2.*50%"):
+            self.build()
+        self.assertEqual(self.a.read_bytes(), before)
+        self.cfg["exclude"] = {"A": self.rules[:2]}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules[2:])
+
     def test_large_drop_stops_entire_batch(self):
+        self.cfg["options"] = {"max_drop_percent": 20}
         self.cfg["sources"].append({"label": "B", "path": "input.list"})
         self.build()
         before = {p: p.read_bytes() for p in self.out.iterdir()}

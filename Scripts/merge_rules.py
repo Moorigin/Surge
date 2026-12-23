@@ -172,6 +172,30 @@ def source_rules(text, src, normalize_ws):
     return rules
 
 
+def custom_rules(cfg, labels, normalize_ws):
+    by_label = cfg.get("custom_rules", {})
+    if not isinstance(by_label, dict) or set(by_label) - labels:
+        raise ValueError("custom_rules must map existing labels to lists of rules")
+    result = {}
+    for label, items in by_label.items():
+        if not isinstance(items, list):
+            raise ValueError(f"custom_rules.{label} must be a list")
+        result[label] = []
+        for index, item in enumerate(items):
+            try:
+                if not isinstance(item, str) or item.splitlines() != [item]:
+                    raise ValueError("expected a single rule string")
+                fields = conf_fields(normalize(item, normalize_ws))
+                if any(flag.lower() not in MATCH_FLAGS for flag in fields[2:]):
+                    raise ValueError("expected a rule without a policy name")
+                line = ",".join(fields)
+                rule_type(line)
+                result[label].append(line)
+            except ValueError as exc:
+                raise ValueError(f"custom_rules.{label}[{index}]: {exc}") from exc
+    return result
+
+
 def merge(root, cfg):
     sources = cfg.get("sources")
     if not isinstance(sources, list) or not sources:
@@ -191,6 +215,7 @@ def merge(root, cfg):
     if not isinstance(by_label, dict) or set(by_label) - merged.keys():
         raise ValueError("exclude must map existing labels to lists of rules")
     blocked = {k: exclusions(v, normalize_ws) for k, v in by_label.items()}
+    custom = custom_rules(cfg, merged.keys(), normalize_ws)
     for src in sources:
         label = src["label"]
         origin = src.get("url") or src["path"]
@@ -205,6 +230,11 @@ def merge(root, cfg):
         print(f"[INFO] {label} <= {origin}: {len(rules)} rules, excluded {len(rules) - len(kept)}")
 
     for label, rules in merged.items():
+        if custom.get(label):
+            excluded = blocked.get(label, set())
+            kept = [rule for rule in custom[label] if rule not in excluded]
+            rules.extend(kept)
+            print(f"[INFO] {label} <= custom_rules: {len(kept)} rules kept")
         if options.get("deduplicate", True):
             rules = list(dict.fromkeys(rules))
         merged[label] = sorted(rules) if options.get("sort", False) else rules
@@ -212,7 +242,7 @@ def merge(root, cfg):
 
 
 def publish(directory, merged, options):
-    limit = options.get("max_drop_percent", 20)
+    limit = options.get("max_drop_percent", 50)
     if type(limit) not in (int, float) or not 0 <= limit <= 100:
         raise ValueError("max_drop_percent must be between 0 and 100")
     changes = {}
