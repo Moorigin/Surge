@@ -90,13 +90,13 @@ sources:
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/XiaoHongShu/XiaoHongShu.list"
     trim_inline_comments: true
   - label: "Mainland_China"
-    url: "https://ruleset.skk.moe/List/non_ip/domestic.conf"
+    url: "https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/non_ip/domestic.conf"
     trim_inline_comments: true
   - label: "Mainland_China"
-    url: "https://ruleset.skk.moe/List/non_ip/domestic_cdn.conf"
+    url: "https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/non_ip/domestic_cdn.conf"
     trim_inline_comments: true
   - label: "Mainland_China"
-    url: "https://ruleset.skk.moe/List/ip/china_ip.conf"
+    url: "https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/ip/china_ip.conf"
     trim_inline_comments: true
 
   # - Hong Kong
