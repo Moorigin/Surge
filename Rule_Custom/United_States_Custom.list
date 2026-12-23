@@ -1,7 +1,6 @@
 # label: United_States_Custom
 
 # Application
-PROCESS-NAME,/Applications/Antigravity.app/
 PROCESS-NAME,/Applications/ChatGPT.app/
 PROCESS-NAME,/Applications/Claude.app/
 # Google AI Studio
