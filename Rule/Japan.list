@@ -1,27 +1,12 @@
 # label: Japan
-# count: 68
+# count: 38
 # build: merge_rules.py
-# generated: 2026-12-23T07:23:20.644278Z
-DOMAIN,abematv.akamaized.net
-DOMAIN,ds-linear-abematv.akamaized.net
-DOMAIN,ds-vod-abematv.akamaized.net
-DOMAIN,linear-abematv.akamaized.net
-DOMAIN,vod-abematv.akamaized.net
-DOMAIN-SUFFIX,abema-tv.com
-DOMAIN-SUFFIX,abema.io
-DOMAIN-SUFFIX,abema.tv
-DOMAIN-SUFFIX,adx.promo
+# generated: 2026-12-23T08:09:52.037071Z
 DOMAIN-SUFFIX,akabeesoft2.com
 DOMAIN-SUFFIX,akabeesoft3.com
 DOMAIN-SUFFIX,akatsukiworks.com
 DOMAIN-SUFFIX,alicesoft.com
-DOMAIN-SUFFIX,ameba.jp
-DOMAIN-SUFFIX,amebame.com
-DOMAIN-SUFFIX,amebaownd.com
-DOMAIN-SUFFIX,amebaowndme.com
-DOMAIN-SUFFIX,ameblo.jp
 DOMAIN-SUFFIX,api-p.videomarket.jp
-DOMAIN-SUFFIX,bucketeer.jp
 DOMAIN-SUFFIX,chobit.cc
 DOMAIN-SUFFIX,ci-en.jp
 DOMAIN-SUFFIX,ci-en.net
@@ -32,41 +17,26 @@ DOMAIN-SUFFIX,dlaf.jp
 DOMAIN-SUFFIX,dlsharing.com
 DOMAIN-SUFFIX,dlsite.com
 DOMAIN-SUFFIX,dlsite.jp
-DOMAIN-SUFFIX,dmc.nico
 DOMAIN-SUFFIX,dmm-extension.com
 DOMAIN-SUFFIX,dmm.co.jp
 DOMAIN-SUFFIX,dmm.com
 DOMAIN-SUFFIX,dmm.hk
 DOMAIN-SUFFIX,dmmapis.com
 DOMAIN-SUFFIX,dmmrex.com
-DOMAIN-SUFFIX,dokusho-ojikan.jp
 DOMAIN-SUFFIX,doublemedia.co.kr
 DOMAIN-SUFFIX,eisys.co.jp
-DOMAIN-SUFFIX,hayabusa.dev
-DOMAIN-SUFFIX,hayabusa.io
-DOMAIN-SUFFIX,hayabusa.media
 DOMAIN-SUFFIX,hibiki-site.com
 DOMAIN-SUFFIX,live-video.net
 DOMAIN-SUFFIX,minori.ph
 DOMAIN-SUFFIX,navismithapis-cdn.com
 DOMAIN-SUFFIX,neolive.kr
-DOMAIN-SUFFIX,nicodic.jp
-DOMAIN-SUFFIX,nicomanga.jp
-DOMAIN-SUFFIX,niconico.com
-DOMAIN-SUFFIX,nicoseiga.jp
-DOMAIN-SUFFIX,nicovideo.jp
 DOMAIN-SUFFIX,nijiyome.com
-DOMAIN-SUFFIX,nimg.jp
 DOMAIN-SUFFIX,pandalive.co.kr
 DOMAIN-SUFFIX,plive.kr
-DOMAIN-SUFFIX,simg.jp
-DOMAIN-SUFFIX,socdm.com
 DOMAIN-SUFFIX,tenco.cc
 DOMAIN-SUFFIX,vivion.jp
 DOMAIN-SUFFIX,vivionblue.com
 DOMAIN-SUFFIX,vivionid.com
 DOMAIN-SUFFIX,wheel-soft.com
-DOMAIN-SUFFIX,winticket.jp
 IP-CIDR,125.6.189.7/32,no-resolve
 IP-CIDR,203.104.209.7/32,no-resolve
-USER-AGENT,Niconico*
