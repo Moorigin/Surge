@@ -146,11 +146,8 @@ def conf_rules(lines, policies, sectioned):
         print("[WARN] combining multiple policies; set policies to select a subset", file=sys.stderr)
 
 
-def txt_rules(lines, *, no_resolve=False):
+def txt_rules(lines):
     """Convert one bare CIDR per line without broadening misaligned networks."""
-    if not isinstance(no_resolve, bool):
-        raise ValueError("no_resolve must be true or false")
-    suffix = ",no-resolve" if no_resolve else ""
     for number, line in enumerate(lines, 1):
         if not line or line.startswith(("#", ";", "//")):
             continue
@@ -162,10 +159,23 @@ def txt_rules(lines, *, no_resolve=False):
         except ValueError as exc:
             raise ValueError(f"txt line {number}: invalid CIDR {cidr[:120]!r}: {exc}") from exc
         kind = "IP-CIDR" if network.version == 4 else "IP-CIDR6"
-        yield f"{kind},{network}{suffix}"
+        yield f"{kind},{network}"
+
+
+def add_no_resolve(line):
+    """Add the CIDR flag before any retained inline comment."""
+    comment = re.search(r"\s+(?:#|;|//)", line)
+    end = comment.start() if comment else len(line)
+    rule = line[:end]
+    if any(field.strip().lower() == "no-resolve" for field in rule.split(",")[2:]):
+        return line
+    return rule + ",no-resolve" + line[end:]
 
 
 def source_rules(text, src, normalize_ws):
+    no_resolve = src.get("no_resolve", False)
+    if not isinstance(no_resolve, bool):
+        raise ValueError("no_resolve must be true or false")
     allowed = src.get("allow_types", [])
     if not isinstance(allowed, list) or any(t not in RULE_TYPES for t in allowed):
         raise ValueError(f"invalid allow_types: {allowed!r}")
@@ -190,7 +200,7 @@ def source_rules(text, src, normalize_ws):
     elif policies:
         raise ValueError("policies requires a conf source")
     elif fmt == "txt":
-        lines = txt_rules(lines, no_resolve=src.get("no_resolve", False))
+        lines = txt_rules(lines)
     rules = []
     for raw in lines:
         if not raw or raw.startswith(("#", "//", ";")):
@@ -200,6 +210,8 @@ def source_rules(text, src, normalize_ws):
         line = normalize(raw, normalize_ws) if fmt == "list" else raw
         kind = rule_type(line)
         if not allowed or kind in allowed:
+            if no_resolve and kind in {"IP-CIDR", "IP-CIDR6"}:
+                line = add_no_resolve(line)
             rules.append(line)
     if not rules:
         raise ValueError("source returned no usable rules")

@@ -3,7 +3,8 @@
 # 自动忽略整行注释。每个来源都必须下载成功且有效，否则不发布本批规则。
 # format 默认 auto，可手动指定 list、conf 或 txt。
 # .txt 每行写一个 CIDR 网段，IPv4 自动补 IP-CIDR，IPv6 自动补 IP-CIDR6。
-# 每个 txt 来源可单独设置 no_resolve: true，给两类规则追加 ,no-resolve。默认关闭。
+# .list、.conf、.txt 均可在 url 或 path 同级设置 no_resolve: true，默认关闭。
+# 仅给 IP-CIDR 和 IP-CIDR6 追加 ,no-resolve。已有标记不重复添加，关闭时也不移除。
 # 如果 .txt 已含规则类型，指定 format: list。exclude 按转换后的完整规则填写。
 # .conf 支持纯规则、纯域名（前导点表示域名后缀）和完整 Surge 配置的 [Rule] 段。
 # 只保留匹配条件和 no-resolve / extended-matching / include-children 等匹配参数。
@@ -13,6 +14,7 @@
 #   - label: "United_States"
 #     url: "https://example.com/profile.conf"
 #     format: conf
+#     no_resolve: true
 #     policies: ["Proxy", "🇺🇸LAX"]
 #     exclude: ["DOMAIN-SUFFIX,example.org"]
 sources:

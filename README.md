@@ -52,11 +52,27 @@ sources:
 | `url` / `path` | 二选一。远程文件填 `url`，仓库内文件填相对于仓库根目录的 `path`。 |
 | `format` | 默认 `auto`。优先将 `.txt` 识别为网段列表，再根据 `.conf` 后缀或配置段标题识别 Surge 配置，其余按 `list` 解析。可手动指定 `txt`、`conf` 或 `list`。 |
 | `trim_inline_comments` | 设为 `true` 时，去掉 `list` 规则末尾由空白和 `#` 引出的注释。 |
-| `no_resolve` | 仅用于 `txt` 来源。设为 `true` 时，为该来源的 IPv4 和 IPv6 规则追加 `,no-resolve`。默认为 `false`。 |
+| `no_resolve` | 适用于 `list`、`conf` 和 `txt`，按来源设置，默认为 `false`。开启后只给缺少 `no-resolve` 的 `IP-CIDR` 和 `IP-CIDR6` 规则追加该标记。 |
 | `allow_types` | 可选的规则类型列表，例如 `["DOMAIN", "DOMAIN-SUFFIX"]`。留空时保留全部支持的类型。 |
 | `policies` | 仅用于 `conf`。按原策略名筛选，例如 `["Proxy", "🇺🇸LAX"]`。 |
 
 导入完整 Surge 配置时，脚本只读取 `[Rule]` 段，移除策略名，保留 `no-resolve` 等匹配参数，跳过 `FINAL`、`RULE-SET`、`DOMAIN-SET` 和 `SCRIPT`。建议明确填写 `policies`，否则原来指向 `DIRECT` 和 `REJECT` 的条件也会并入同一地区。
+
+#### 按来源设置 `no_resolve`
+
+在需要开启的来源下，将 `no_resolve: true` 与 `url` 或 `path` 对齐。例如，给已有的中国大陆 IP 来源启用此选项时，修改原条目即可。
+
+```yaml
+sources:
+  - label: "Mainland_China"
+    url: "https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/ip/china_ip.conf"
+    trim_inline_comments: true
+    no_resolve: true
+```
+
+省略该字段或设为 `false` 时，来源中已有的 `no-resolve` 仍会保留。开启后，脚本不会重复追加已有标记，也不会修改 `IP-ASN`、`GEOIP`、域名规则或 `custom_rules` 中的条目。
+
+排除和去重按转换后的完整规则匹配。开启后，排除项也要带上后缀，例如 `exclude: ["IP-CIDR,1.0.1.0/24,no-resolve"]`。同一网段带后缀和不带后缀的规则会分别保留。
 
 #### 导入 GeoIP 网段列表（`.txt`）
 
@@ -79,7 +95,7 @@ sources:
 | `1.0.1.0/24` | `IP-CIDR,1.0.1.0/24` | `IP-CIDR,1.0.1.0/24,no-resolve` |
 | `2001:db8::/32` | `IP-CIDR6,2001:db8::/32` | `IP-CIDR6,2001:db8::/32,no-resolve` |
 
-排除和去重按转换后的完整规则匹配。开启后，排除项也要带上后缀，例如 `exclude: ["IP-CIDR,1.0.1.0/24,no-resolve"]`。同一网段带后缀和不带后缀的规则会分别保留。脚本不会把重叠网段合并为更大的网段。若文件已包含规则类型，指定 `format: list`。
+脚本不会把重叠网段合并为更大的网段。若文件已包含规则类型，指定 `format: list`。
 
 网段必须使用网络地址。例如 `192.0.2.1/24` 会报错并停止本次发布，日志会标出来源和行号。该网段应写为 `192.0.2.0/24`。
 
