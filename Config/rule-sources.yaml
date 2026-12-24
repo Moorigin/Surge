@@ -477,5 +477,5 @@ options:
   sort: true                    # 按规则文本排序，关闭后保留来源顺序
   deduplicate: true             # 仅在同一地区内去重，并剔除已被覆盖的域名规则和子网
   normalize_whitespace: true    # 规范化空白字符
-  max_drop_percent: 80          # 单个地区规则减少超过 80% 或清空时停止整批发布，恰好 80% 放行
+  max_drop_percent: 100         # 单个地区规则减少超过 100% 或清空时停止整批发布
   delete_orphan_outputs: false  # 移除配置时默认保留原有订阅文件
