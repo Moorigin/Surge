@@ -1,7 +1,7 @@
 # label: Mainland_China
-# count: 8008
+# count: 8013
 # build: merge_rules.py
-# generated: 2026-12-24T10:05:45.520153Z
+# generated: 2026-12-24T10:26:40.863015Z
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc31.ourdvsss.com
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc3s.ourdvsss.com
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc3z.ourdvsss.com
@@ -7191,7 +7191,12 @@ IP-CIDR,223.112.0.0/13
 IP-CIDR,223.120.0.0/15
 IP-CIDR,223.122.13.0/24
 IP-CIDR,223.122.14.0/23
-IP-CIDR,223.122.16.0/20
+IP-CIDR,223.122.16.0/24
+IP-CIDR,223.122.18.0/23
+IP-CIDR,223.122.20.0/22
+IP-CIDR,223.122.24.0/24
+IP-CIDR,223.122.26.0/23
+IP-CIDR,223.122.28.0/22
 IP-CIDR,223.122.5.0/24
 IP-CIDR,223.122.6.0/23
 IP-CIDR,223.123.0.0/17
