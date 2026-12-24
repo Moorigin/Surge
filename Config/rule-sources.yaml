@@ -465,7 +465,7 @@ exclude:
   United_States: []
 
 options:
-  exclude_subnets: [Mainland_China]  # 仅这些地区按地址范围扣除无参数的 CIDR 排除项
+  exclude_subnets: [Mainland_China, Hong_Kong, Japan, United_States]  # 仅这些地区按地址范围扣除无参数的 CIDR 排除项
   sort: true                    # 按规则文本排序，关闭后保留来源顺序
   deduplicate: true             # 仅在同一地区内去重。相同 CIDR 网段优先保留带 no-resolve 的规则
   normalize_whitespace: true    # 规范化空白字符

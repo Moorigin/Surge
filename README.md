@@ -142,7 +142,7 @@ sources:
 
 排除在去重前执行，默认按规整空白后的**整条规则精确匹配**，区分大小写，`*` 不会展开。例如，排除 `DOMAIN-SUFFIX,example.com` 不会移除 `DOMAIN,api.example.com`。
 
-**按地址范围排除**目前仅在中国大陆启用。`exclude.Mainland_China` 中不带附加参数的 `IP-CIDR` 和 `IP-CIDR6` 按地址范围生效。若上游或自定义规则覆盖更大的网段，脚本会拆分该网段，保留排除范围之外的地址及原有参数。带参数的排除项和来源级排除仍按完整规则匹配。
+**按地址范围排除**已在中国大陆、香港、日本和美国启用。各地区独立处理 `exclude` 中的网段，互不影响。地区级排除项中不带附加参数的 `IP-CIDR` 和 `IP-CIDR6` 按地址范围生效。若上游或自定义规则覆盖更大的网段，脚本会拆分该网段，保留排除范围之外的地址及原有参数。带参数的排除项和来源级排除仍按完整规则匹配。
 
 中国移动香港的排除项取自 IPinfo 公开页面 [AS9231](https://ipinfo.io/AS9231) 和 [AS137872](https://ipinfo.io/AS137872) 的网段表。工作流使用 YAML 中的清单，页面变更时需同步更新清单。
 
@@ -152,7 +152,7 @@ sources:
 | --- | --- | --- |
 | `sort` | `true` | 按规则文本排序。关闭后按来源顺序合并，再追加自定义规则。 |
 | `deduplicate` | `true` | 仅在同一地区内去重。相同网段优先保留带 `no-resolve` 的规则，其他类型按完整规则去重。 |
-| `exclude_subnets` | `[Mainland_China]` | 指定启用地区级网段排除的地区。省略或设为 `[]` 时只做精确匹配。 |
+| `exclude_subnets` | `[Mainland_China, Hong_Kong, Japan, United_States]` | 指定启用地区级网段排除的地区。省略或设为 `[]` 时只做精确匹配。 |
 | `normalize_whitespace` | `true` | 合并连续空白，去掉首尾空白。 |
 | `max_drop_percent` | `50` | 单个地区规则数比已发布版本减少超过 50% 时，停止整批发布。恰好减少 50% 可以发布，清空始终被拦截。 |
 | `delete_orphan_outputs` | `false` | 从配置移除某地区后，保留原来的订阅文件。 |
