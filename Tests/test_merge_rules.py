@@ -69,6 +69,49 @@ class MergeTests(unittest.TestCase):
         self.build()
         self.assertEqual(self.a.read_bytes(), old.encode())
 
+    def test_same_network_prefers_no_resolve_in_either_order(self):
+        for plain, marked in (
+            ("IP-CIDR,192.0.2.0/24", "IP-CIDR,192.0.2.0/24,no-resolve"),
+            ("IP-CIDR6,2001:0db8::/32", "IP-CIDR6,2001:db8::/32, NO-RESOLVE ,extended-matching"),
+        ):
+            for first, last in ((plain, marked), (marked, plain)):
+                with self.subTest(first=first, last=last):
+                    self.assertEqual(merger.deduplicate_rules([first, self.rules[0], last, marked]),
+                                     [marked, self.rules[0]])
+
+    def test_dedup_keeps_distinct_prefixes_and_non_cidr_parameters(self):
+        keep = ["IP-CIDR,192.0.2.0/24,no-resolve", "IP-CIDR,192.0.2.0/25",
+                "IP-CIDR6,2001:db8::/32", "IP-CIDR6,2001:db8::/48,no-resolve",
+                "IP-ASN,12345", "IP-ASN,12345,no-resolve", "DOMAIN,example.com"]
+        self.assertEqual(merger.deduplicate_rules(keep + keep), keep)
+
+    def test_cidr_dedup_is_regional_and_runs_after_exclusions(self):
+        plain = "IP-CIDR,192.0.2.0/24"
+        marked = plain + ",no-resolve"
+        (self.root / "ips.txt").write_text("192.0.2.0/24\n")
+        (self.root / "extra.conf").write_text(marked + "\n")
+        self.cfg["sources"].extend([
+            {"label": "A", "path": "ips.txt"},
+            {"label": "A", "path": "extra.conf"},
+            {"label": "B", "path": "ips.txt"},
+        ])
+        self.cfg["custom_rules"] = {"A": [plain, marked]}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + [marked])
+        self.assertEqual((self.out / "B.list").read_text().splitlines()[4:], [plain])
+        self.cfg["exclude"] = {"A": [marked]}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + [plain])
+        self.cfg["exclude"] = {}
+        self.cfg["options"] = {"deduplicate": False}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + [plain, marked] * 2)
+
+    def test_cidr_dedup_ignores_comments_and_preserves_winning_line(self):
+        plain = "IP-CIDR,192.0.2.0/24 # note, no-resolve"
+        preferred = "IP-CIDR,192.0.2.0/24,no-resolve # keep"
+        self.assertEqual(merger.deduplicate_rules([plain, preferred]), [preferred])
+
     def test_exact_exclusions_before_deduplication(self):
         self.cfg["sources"][0]["exclude"] = self.rules[:2]
         (self.root / "extra.list").write_text("\n".join(self.rules + self.rules))

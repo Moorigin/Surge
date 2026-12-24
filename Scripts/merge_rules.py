@@ -162,14 +162,20 @@ def txt_rules(lines):
         yield f"{kind},{network}"
 
 
-def add_no_resolve(line):
-    """Add the CIDR flag before any retained inline comment."""
+def cidr_fields(line):
+    """Read CIDR fields without treating an inline comment as a flag."""
     comment = re.search(r"\s+(?:#|;|//)", line)
     end = comment.start() if comment else len(line)
-    rule = line[:end]
-    if any(field.strip().lower() == "no-resolve" for field in rule.split(",")[2:]):
+    _, address, *flags = line[:end].split(",")
+    return address.strip(), any(flag.strip().lower() == "no-resolve" for flag in flags), end
+
+
+def add_no_resolve(line):
+    """Add the CIDR flag before any retained inline comment."""
+    _, marked, end = cidr_fields(line)
+    if marked:
         return line
-    return rule + ",no-resolve" + line[end:]
+    return line[:end] + ",no-resolve" + line[end:]
 
 
 def source_rules(text, src, normalize_ws):
@@ -242,6 +248,26 @@ def custom_rules(cfg, labels, normalize_ws):
     return result
 
 
+def deduplicate_rules(rules):
+    """Keep the first position per region, preferring a no-resolve CIDR on ties."""
+    selected = {}
+    for line in rules:
+        kind = line.partition(",")[0].strip()
+        key, preferred = line, False
+        if kind in {"IP-CIDR", "IP-CIDR6"}:
+            address, preferred, _ = cidr_fields(line)
+            try:
+                network = ip_network(address)
+            except ValueError:
+                # Preserve exact-text matching for unrecognized upstream values.
+                pass
+            else:
+                key = (kind, network)
+        if key not in selected or (preferred and not selected[key][1]):
+            selected[key] = (line, preferred)
+    return [line for line, _ in selected.values()]
+
+
 def merge(root, cfg):
     sources = cfg.get("sources")
     if not isinstance(sources, list) or not sources:
@@ -282,7 +308,7 @@ def merge(root, cfg):
             rules.extend(kept)
             print(f"[INFO] {label} <= custom_rules: {len(kept)} rules kept")
         if options.get("deduplicate", True):
-            rules = list(dict.fromkeys(rules))
+            rules = deduplicate_rules(rules)
         merged[label] = sorted(rules) if options.get("sort", False) else rules
     return merged
 
