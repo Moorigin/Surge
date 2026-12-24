@@ -153,13 +153,15 @@ sources:
 | 字段 | 当前值 | 作用 |
 | --- | --- | --- |
 | `sort` | `true` | 按规则文本排序。关闭后按来源顺序合并，再追加自定义规则。 |
-| `deduplicate` | `true` | 仅在同一地区内去重。`IP-CIDR`、`IP-CIDR6`、`GEOIP` 和 `IP-ASN` 优先保留带 `no-resolve` 的版本，其他类型按完整规则去重。 |
+| `deduplicate` | `true` | 仅在同一地区内去重，并剔除被更大网段完全覆盖的 IPv4 和 IPv6 子网。设为 `false` 时同时关闭这两项处理。 |
 | `exclude_subnets` | `[Mainland_China, Hong_Kong, Japan, United_States]` | 指定启用地区级网段排除的地区。省略或设为 `[]` 时只做精确匹配。 |
 | `normalize_whitespace` | `true` | 合并连续空白，去掉首尾空白。 |
 | `max_drop_percent` | `50` | 单个地区规则数比已发布版本减少超过 50% 时，停止整批发布。恰好减少 50% 可以发布，清空始终被拦截。 |
 | `delete_orphan_outputs` | `false` | 从配置移除某地区后，保留原来的订阅文件。 |
 
-排除规则生效后，每个地区独立合并来源规则和自定义规则。同一类型内，`IP-CIDR` 和 `IP-CIDR6` 按网络地址及前缀长度去重，`GEOIP` 按国家或地区代码去重（忽略大小写），`IP-ASN` 按 ASN 编号去重（忽略前导零）。
+排除和网段拆分完成后，每个地区独立去重。同一类型内，`IP-CIDR` 和 `IP-CIDR6` 按网络地址及前缀长度去重，`GEOIP` 按国家或地区代码去重（忽略大小写），`IP-ASN` 按 ASN 编号去重（忽略前导零）。这四类规则的匹配值相同时，优先保留带 `no-resolve` 的版本。其他类型按完整规则去重。
+
+随后分别检查 IPv4 和 IPv6 网段。例如，同一地区已有 `IP-CIDR,192.0.2.0/24` 时，会剔除 `IP-CIDR,192.0.2.128/25,no-resolve`。大网段保留原有参数，不继承小网段的标记。相邻网段不会自动合并，其他地区的相同子网也不受影响。
 
 例如，同一地区同时出现 `GEOIP,HK` 和 `GEOIP,HK,no-resolve` 时，无论顺序如何，只保留后者。其他地区的 `GEOIP,HK` 不受影响。`IP-ASN,64500` 和 `IP-ASN,64500,no-resolve` 也遵循相同规则。优先级相同时保留最先出现的规则。
 

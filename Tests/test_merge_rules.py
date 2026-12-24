@@ -80,11 +80,46 @@ class MergeTests(unittest.TestCase):
                                      [marked, self.rules[0]])
 
     def test_dedup_keeps_distinct_networks_codes_asns_and_domain_flags(self):
-        keep = ["IP-CIDR,192.0.2.0/24,no-resolve", "IP-CIDR,192.0.2.0/25",
-                "IP-CIDR6,2001:db8::/32", "IP-CIDR6,2001:db8::/48,no-resolve",
+        keep = ["IP-CIDR,192.0.2.0/25,no-resolve", "IP-CIDR,192.0.2.128/25",
+                "IP-CIDR6,2001:db8::/33", "IP-CIDR6,2001:db8:8000::/33,no-resolve",
                 "IP-ASN,12345", "IP-ASN,12346,no-resolve", "GEOIP,CN", "GEOIP,HK",
                 "DOMAIN,example.com", "DOMAIN,example.com,extended-matching"]
         self.assertEqual(merger.deduplicate_rules(keep + keep), keep)
+
+    def test_prune_nested_cidrs_in_either_order_without_promoting_flags(self):
+        for parent, children in (
+            ("IP-CIDR,192.0.2.0/24", ["IP-CIDR,192.0.2.0/25", "IP-CIDR,192.0.2.128/26",
+                                     "IP-CIDR,192.0.2.191/32,no-resolve"]),
+            ("IP-CIDR6,2001:db8::/32,no-resolve # keep", ["IP-CIDR6,2001:db8::/48",
+                                                         "IP-CIDR6,2001:db8:ffff::1/128"]),
+        ):
+            for lines in ([parent] + children, children + [parent]):
+                with self.subTest(lines=lines):
+                    self.assertEqual(merger.deduplicate_rules(lines), [parent])
+
+    def test_prune_after_exact_dedup_preserves_order_and_other_rules(self):
+        parent = "IP-CIDR,10.0.0.0/8"
+        marked = parent + ",no-resolve"
+        rules = ["IP-CIDR,10.1.2.3/32", self.rules[0], parent, "GEOIP,HK",
+                 "IP-CIDR,172.16.0.0/12", marked, "IP-CIDR,172.31.255.255/32"]
+        self.assertEqual(merger.deduplicate_rules(rules),
+                         [self.rules[0], marked, "GEOIP,HK", "IP-CIDR,172.16.0.0/12"])
+
+    def test_pruning_is_per_region_after_subtraction_and_can_be_disabled(self):
+        children = ["IP-CIDR,192.0.2.32/27", "IP-CIDR6,2001:db8:1234::/48"]
+        (self.root / "children.list").write_text("\n".join(children))
+        parents = ["IP-CIDR,192.0.2.0/24", "IP-CIDR6,2001:db8::/32"]
+        self.cfg["sources"].extend({"label": label, "path": "children.list"} for label in ("A", "B"))
+        self.cfg["custom_rules"] = {"A": parents}
+        self.cfg["options"] = {"exclude_subnets": ["A"]}
+        self.cfg["exclude"] = {"A": ["IP-CIDR,192.0.2.128/25", "IP-CIDR6,2001:db8:8000::/33"]}
+        remaining = ["IP-CIDR,192.0.2.0/25", "IP-CIDR6,2001:db8::/33"]
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + remaining)
+        self.assertEqual((self.out / "B.list").read_text().splitlines()[4:], children)
+        self.cfg["options"]["deduplicate"] = False
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + children + remaining)
 
     def test_geoip_and_asn_prefer_no_resolve_in_either_order(self):
         for plain, marked in (

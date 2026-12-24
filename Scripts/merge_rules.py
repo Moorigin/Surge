@@ -289,8 +289,9 @@ def exclude_subnets(rules, exclusions):
 
 
 def deduplicate_rules(rules):
-    """Keep the first position per region and prefer IP rules with no-resolve."""
+    """Resolve equal matches, then drop covered CIDRs within this region."""
     selected = {}
+    networks = {}
     for line in rules:
         kind = line.partition(",")[0].strip()
         key, preferred = line, False
@@ -303,6 +304,7 @@ def deduplicate_rules(rules):
                 pass
             else:
                 key = (kind, network)
+                networks.setdefault((kind, network.version), set()).add(network)
         elif kind in {"GEOIP", "IP-ASN"}:
             value, preferred, _ = ip_rule_fields(line)
             if kind == "GEOIP":
@@ -312,6 +314,16 @@ def deduplicate_rules(rules):
             key = (kind, value)
         if key not in selected or (preferred and not selected[key][1]):
             selected[key] = (line, preferred)
+
+    # Network order puts a parent before all its children. Only delete keys
+    # so surviving rules keep their original order, flags and comments.
+    for (kind, _), group in networks.items():
+        parent = None
+        for network in sorted(group):
+            if parent is not None and network.subnet_of(parent):
+                del selected[kind, network]
+            else:
+                parent = network
     return [line for line, _ in selected.values()]
 
 

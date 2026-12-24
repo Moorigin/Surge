@@ -7,6 +7,7 @@
 # 仅影响来源中的 IP-CIDR、IP-CIDR6、GEOIP 和 IP-ASN，不改写 custom_rules。
 # true 补齐 no-resolve，false 或省略时移除上游标记。先转换，再应用排除规则。
 # 同一地区、同一类型的网段、GEOIP 代码或 ASN 相同时，去重优先保留带 no-resolve 的版本。
+# 去重时还会剔除同地区内被更大网段完全覆盖的 IPv4 和 IPv6 子网，保留大网段原有参数。
 # 如果 .txt 已含规则类型，指定 format: list。exclude 按转换后的完整规则填写。
 # .conf 支持纯规则、纯域名（前导点表示域名后缀）和完整 Surge 配置的 [Rule] 段。
 # 只保留匹配条件和 no-resolve / extended-matching / include-children 等匹配参数。
@@ -468,7 +469,7 @@ exclude:
 options:
   exclude_subnets: [Mainland_China, Hong_Kong, Japan, United_States]  # 仅这些地区按地址范围扣除无参数的 CIDR 排除项
   sort: true                    # 按规则文本排序，关闭后保留来源顺序
-  deduplicate: true             # 仅在同一地区内去重，CIDR、GEOIP 和 IP-ASN 优先保留带 no-resolve 的版本
+  deduplicate: true             # 仅在同一地区内去重，并剔除已被大网段覆盖的子网
   normalize_whitespace: true    # 规范化空白字符
   max_drop_percent: 80          # 单个地区规则减少超过 80% 或清空时停止整批发布，恰好 80% 放行
   delete_orphan_outputs: false  # 移除配置时默认保留原有订阅文件
