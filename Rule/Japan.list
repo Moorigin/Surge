@@ -1,7 +1,7 @@
 # label: Japan
 # count: 38
 # build: merge_rules.py
-# generated: 2026-12-23T08:09:52.037071Z
+# generated: 2026-12-24T07:09:26.932636Z
 DOMAIN-SUFFIX,akabeesoft2.com
 DOMAIN-SUFFIX,akabeesoft3.com
 DOMAIN-SUFFIX,akatsukiworks.com
@@ -38,5 +38,5 @@ DOMAIN-SUFFIX,vivion.jp
 DOMAIN-SUFFIX,vivionblue.com
 DOMAIN-SUFFIX,vivionid.com
 DOMAIN-SUFFIX,wheel-soft.com
-IP-CIDR,125.6.189.7/32,no-resolve
-IP-CIDR,203.104.209.7/32,no-resolve
+IP-CIDR,125.6.189.7/32
+IP-CIDR,203.104.209.7/32
