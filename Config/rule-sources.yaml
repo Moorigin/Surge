@@ -3,6 +3,7 @@
 # 自动忽略整行注释。每个来源都必须下载成功且有效，否则不发布本批规则。
 # format 默认 auto，可手动指定 list、conf 或 txt。
 # .txt 每行写一个 CIDR 网段，IPv4 自动补 IP-CIDR，IPv6 自动补 IP-CIDR6。
+# 每个 txt 来源可单独设置 no_resolve: true，给两类规则追加 ,no-resolve。默认关闭。
 # 如果 .txt 已含规则类型，指定 format: list。exclude 按转换后的完整规则填写。
 # .conf 支持纯规则、纯域名（前导点表示域名后缀）和完整 Surge 配置的 [Rule] 段。
 # 只保留匹配条件和 no-resolve / extended-matching / include-children 等匹配参数。
@@ -107,6 +108,7 @@ sources:
   # - label: "Mainland_China"
   #   url: "https://raw.githubusercontent.com/misakaio/chnroutes2/refs/heads/master/chnroutes.txt"
   #   format: txt
+  #   no_resolve: false  # 需要追加 no-resolve 时改为 true
 
   # - Hong Kong
   - label: "Hong_Kong"

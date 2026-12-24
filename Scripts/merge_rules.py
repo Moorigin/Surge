@@ -146,8 +146,11 @@ def conf_rules(lines, policies, sectioned):
         print("[WARN] combining multiple policies; set policies to select a subset", file=sys.stderr)
 
 
-def txt_rules(lines):
+def txt_rules(lines, *, no_resolve=False):
     """Convert one bare CIDR per line without broadening misaligned networks."""
+    if not isinstance(no_resolve, bool):
+        raise ValueError("no_resolve must be true or false")
+    suffix = ",no-resolve" if no_resolve else ""
     for number, line in enumerate(lines, 1):
         if not line or line.startswith(("#", ";", "//")):
             continue
@@ -159,7 +162,7 @@ def txt_rules(lines):
         except ValueError as exc:
             raise ValueError(f"txt line {number}: invalid CIDR {cidr[:120]!r}: {exc}") from exc
         kind = "IP-CIDR" if network.version == 4 else "IP-CIDR6"
-        yield f"{kind},{network}"
+        yield f"{kind},{network}{suffix}"
 
 
 def source_rules(text, src, normalize_ws):
@@ -187,7 +190,7 @@ def source_rules(text, src, normalize_ws):
     elif policies:
         raise ValueError("policies requires a conf source")
     elif fmt == "txt":
-        lines = txt_rules(lines)
+        lines = txt_rules(lines, no_resolve=src.get("no_resolve", False))
     rules = []
     for raw in lines:
         if not raw or raw.startswith(("#", "//", ";")):

@@ -52,6 +52,7 @@ sources:
 | `url` / `path` | 二选一。远程文件填 `url`，仓库内文件填相对于仓库根目录的 `path`。 |
 | `format` | 默认 `auto`。优先将 `.txt` 识别为网段列表，再根据 `.conf` 后缀或配置段标题识别 Surge 配置，其余按 `list` 解析。可手动指定 `txt`、`conf` 或 `list`。 |
 | `trim_inline_comments` | 设为 `true` 时，去掉 `list` 规则末尾由空白和 `#` 引出的注释。 |
+| `no_resolve` | 仅用于 `txt` 来源。设为 `true` 时，为该来源的 IPv4 和 IPv6 规则追加 `,no-resolve`。默认为 `false`。 |
 | `allow_types` | 可选的规则类型列表，例如 `["DOMAIN", "DOMAIN-SUFFIX"]`。留空时保留全部支持的类型。 |
 | `policies` | 仅用于 `conf`。按原策略名筛选，例如 `["Proxy", "🇺🇸LAX"]`。 |
 
@@ -59,7 +60,7 @@ sources:
 
 #### 导入 GeoIP 网段列表（`.txt`）
 
-以下两个来源仅作示例，默认未启用。需要时在 `sources` 中取消对应条目的注释。第一项按 URL 后缀自动识别，第二项演示如何显式指定格式。仓库内的 `path` 也支持相同写法。
+以下两个来源仅作示例，默认未启用。第一项按 URL 后缀自动识别，保留默认行为。第二项显式指定格式并开启 `no_resolve`。仓库内的 `path` 也支持相同写法。
 
 ```yaml
 sources:
@@ -68,16 +69,17 @@ sources:
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/misakaio/chnroutes2/refs/heads/master/chnroutes.txt"
     format: txt
+    no_resolve: true
 ```
 
 每行写一个带前缀长度的网段。脚本忽略空行、以 `#`、`;`、`//` 开头的注释和用空白隔开的行尾注释，按 IP 版本补全规则类型。
 
-| 输入网段 | 合并后的规则 |
-| --- | --- |
-| `1.0.1.0/24` | `IP-CIDR,1.0.1.0/24` |
-| `2001:db8::/32` | `IP-CIDR6,2001:db8::/32` |
+| 输入网段 | 省略或设置 `no_resolve: false` | 设置 `no_resolve: true` |
+| --- | --- | --- |
+| `1.0.1.0/24` | `IP-CIDR,1.0.1.0/24` | `IP-CIDR,1.0.1.0/24,no-resolve` |
+| `2001:db8::/32` | `IP-CIDR6,2001:db8::/32` | `IP-CIDR6,2001:db8::/32,no-resolve` |
 
-转换后按完整规则执行筛选、排除和去重，例如 `exclude: ["IP-CIDR,1.0.1.0/24"]`。脚本不会自动追加 `no-resolve`，也不会把重叠网段合并为更大的网段。若文件已包含规则类型，指定 `format: list`。
+排除和去重按转换后的完整规则匹配。开启后，排除项也要带上后缀，例如 `exclude: ["IP-CIDR,1.0.1.0/24,no-resolve"]`。同一网段带后缀和不带后缀的规则会分别保留。脚本不会把重叠网段合并为更大的网段。若文件已包含规则类型，指定 `format: list`。
 
 网段必须使用网络地址。例如 `192.0.2.1/24` 会报错并停止本次发布，日志会标出来源和行号。该网段应写为 `192.0.2.0/24`。
 

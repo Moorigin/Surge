@@ -179,6 +179,34 @@ class MergeTests(unittest.TestCase):
         src["allow_types"] = ["IP-CIDR6"]
         self.assertEqual(merger.source_rules(text, src, True), ["IP-CIDR6,2001:db8::/32"])
 
+    def test_txt_no_resolve_is_opt_in_for_both_ip_versions(self):
+        text = "1.0.1.0/24 # IPv4\n2001:db8::/32"
+        plain = ["IP-CIDR,1.0.1.0/24", "IP-CIDR6,2001:db8::/32"]
+        for src in ({"url": "https://example.org/ranges.txt?v=1"}, {"format": "txt"}):
+            with self.subTest(src=src):
+                self.assertEqual(merger.source_rules(text, src, True), plain)
+                self.assertEqual(merger.source_rules(text, dict(src, no_resolve=False), True), plain)
+                self.assertEqual(merger.source_rules(text, dict(src, no_resolve=True), True),
+                                 [rule + ",no-resolve" for rule in plain])
+
+    def test_txt_no_resolve_requires_boolean(self):
+        for value in ("false", "true", 0, 1, None):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "no_resolve"):
+                merger.source_rules("1.0.1.0/24", {"format": "txt", "no_resolve": value}, True)
+
+    def test_txt_no_resolve_is_per_source_and_precedes_exclusion_and_dedup(self):
+        (self.root / "both.txt").write_text("1.0.1.0/24\n2001:db8::/32\n1.0.2.0/23")
+        self.cfg["sources"].extend([
+            {"label": "A", "path": "both.txt", "no_resolve": True,
+             "exclude": ["IP-CIDR,1.0.2.0/23,no-resolve"]},
+            {"label": "A", "path": "both.txt", "allow_types": ["IP-CIDR6"]},
+        ])
+        self.cfg["exclude"] = {"A": ["IP-CIDR6,2001:db8::/32,no-resolve"]}
+        self.cfg["custom_rules"] = {"A": ["IP-CIDR,1.0.1.0/24,no-resolve"]}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + [
+            "IP-CIDR,1.0.1.0/24,no-resolve", "IP-CIDR6,2001:db8::/32"])
+
     def test_txt_format_overrides(self):
         self.assertEqual(merger.source_rules("1.1.8.0/24", {"format": "txt"}, True),
                          ["IP-CIDR,1.1.8.0/24"])
