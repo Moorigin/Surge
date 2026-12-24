@@ -14,7 +14,7 @@
 
 | 地区 | 规则示例 | 订阅地址 |
 | --- | --- | --- |
-| 中国大陆 | 国内服务、国内CDN、国内IP段 | [Mainland_China.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_China.list) |
+| 中国大陆 | 国内服务、国内CDN、chnroutes2国内IP段 | [Mainland_China.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_China.list) |
 | 香港 | Supercell、Charles Schwab、Longbridge | [Hong_Kong.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Hong_Kong.list) |
 | 日本 | DLsite、DMM | [Japan.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Japan.list) |
 | 美国 | Anthropic、OpenAI、TikTok | [United_States.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/United_States.list) |
