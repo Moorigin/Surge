@@ -8,7 +8,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from html import escape
 from http.client import HTTPException
-from ipaddress import ip_network
+from ipaddress import collapse_addresses, ip_network
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
@@ -252,6 +252,42 @@ def custom_rules(cfg, labels, normalize_ws):
     return result
 
 
+def exclude_subnets(rules, exclusions):
+    """Subtract regional CIDRs without removing the rest of a covering route."""
+    groups = {"IP-CIDR": [], "IP-CIDR6": []}
+    for line in exclusions:
+        kind, _, address = line.partition(",")
+        kind = kind.strip()
+        if kind not in groups or "," in address:
+            continue  # Flagged exclusions retain their exact-match semantics.
+        network = ip_network(address.strip())
+        if network.version != (4 if kind == "IP-CIDR" else 6):
+            raise ValueError(f"wrong address family in exclusion: {line}")
+        groups[kind].append(network)
+    blocked = {kind: list(collapse_addresses(nets)) for kind, nets in groups.items()}
+    for line in rules:
+        kind = line.partition(",")[0].strip()
+        if not blocked.get(kind):
+            yield line
+            continue
+        address, _, _ = cidr_fields(line)
+        network = ip_network(address)
+        parts = [network]
+        for subnet in blocked[kind]:
+            if not subnet.overlaps(network):
+                continue
+            if network.subnet_of(subnet):
+                parts = []
+                break
+            # Collapsed exclusions are disjoint, so only one part can contain this subnet.
+            for i, part in enumerate(parts):
+                if subnet.subnet_of(part):
+                    parts[i:i + 1] = part.address_exclude(subnet)
+                    break
+        for part in sorted(parts):
+            yield line if part == network else line.replace(address, str(part), 1)
+
+
 def deduplicate_rules(rules):
     """Keep the first position per region, preferring a no-resolve CIDR on ties."""
     selected = {}
@@ -291,6 +327,11 @@ def merge(root, cfg):
     if not isinstance(by_label, dict) or set(by_label) - merged.keys():
         raise ValueError("exclude must map existing labels to lists of rules")
     blocked = {k: exclusions(v, normalize_ws) for k, v in by_label.items()}
+    subnet_labels = options.get("exclude_subnets", [])
+    if not isinstance(subnet_labels, list) or any(
+        not isinstance(label, str) or label not in merged for label in subnet_labels
+    ):
+        raise ValueError("exclude_subnets must be a list of existing labels")
     custom = custom_rules(cfg, merged.keys(), normalize_ws)
     for src in sources:
         label = src["label"]
@@ -311,6 +352,10 @@ def merge(root, cfg):
             kept = [rule for rule in custom[label] if rule not in excluded]
             rules.extend(kept)
             print(f"[INFO] {label} <= custom_rules: {len(kept)} rules kept")
+        if label in subnet_labels:
+            count = len(rules)
+            rules = list(exclude_subnets(rules, blocked.get(label, set())))
+            print(f"[INFO] {label} after subnet exclusions: {count} -> {len(rules)} rules")
         if options.get("deduplicate", True):
             rules = deduplicate_rules(rules)
         merged[label] = sorted(rules) if options.get("sort", False) else rules

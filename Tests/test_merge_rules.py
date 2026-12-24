@@ -112,6 +112,41 @@ class MergeTests(unittest.TestCase):
         preferred = "IP-CIDR,192.0.2.0/24,no-resolve # keep"
         self.assertEqual(merger.deduplicate_rules([plain, preferred]), [preferred])
 
+    def test_regional_subnet_exclusion_splits_routes_and_keeps_flags(self):
+        (self.root / "routes.list").write_text(
+            "IP-CIDR,192.0.2.0/24,no-resolve\nIP-CIDR6,2001:db8::/32,no-resolve\n")
+        for label in ("A", "B"):
+            self.cfg["sources"].append({"label": label, "path": "routes.list", "no_resolve": True})
+        excluded = ["IP-CIDR,192.0.2.64/26", "IP-CIDR,192.0.2.64/27",
+                    "IP-CIDR,192.0.2.192/26", "IP-CIDR6,2001:db8::/33"]
+        self.cfg["exclude"] = {"A": excluded, "B": excluded}
+        self.cfg["custom_rules"] = {"A": ["IP-CIDR,192.0.2.96/28", "IP-CIDR6,2001:db8::1/128"]}
+        self.cfg["options"] = {"exclude_subnets": ["A"]}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + [
+            "IP-CIDR,192.0.2.0/26,no-resolve", "IP-CIDR,192.0.2.128/26,no-resolve",
+            "IP-CIDR6,2001:db8:8000::/33,no-resolve"])
+        self.assertEqual((self.out / "B.list").read_text().splitlines()[4:], [
+            "IP-CIDR,192.0.2.0/24,no-resolve", "IP-CIDR6,2001:db8::/32,no-resolve"])
+
+    def test_subnet_exclusion_preserves_exact_and_source_local_filters(self):
+        self.cfg["options"] = {"exclude_subnets": ["A"]}
+        self.cfg["exclude"] = {"A": [self.rules[0], "IP-CIDR,192.0.2.0/25,no-resolve"]}
+        self.cfg["sources"][0]["exclude"] = ["IP-CIDR,192.0.2.128/25"]
+        self.source.write_text("\n".join(self.rules + ["IP-CIDR,192.0.2.0/24"]))
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules[1:] + ["IP-CIDR,192.0.2.0/24"])
+
+    def test_invalid_subnet_settings_stop_publication(self):
+        old = self.a.read_bytes()
+        for labels, rule in [("A", "IP-CIDR,192.0.2.0/24"), (["typo"], "IP-CIDR,192.0.2.0/24"),
+                             (["A"], "IP-CIDR,2001:db8::/32"), (["A"], "IP-CIDR,192.0.2.0/33")]:
+            self.cfg["options"] = {"exclude_subnets": labels}
+            self.cfg["exclude"] = {"A": [rule]}
+            with self.subTest(labels=labels, rule=rule), self.assertRaises(ValueError):
+                self.build()
+            self.assertEqual(self.a.read_bytes(), old)
+
     def test_exact_exclusions_before_deduplication(self):
         self.cfg["sources"][0]["exclude"] = self.rules[:2]
         (self.root / "extra.list").write_text("\n".join(self.rules + self.rules))
