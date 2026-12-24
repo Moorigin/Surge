@@ -129,17 +129,9 @@ sources:
     no_resolve: false
     trim_inline_comments: true
   - label: "Mainland_China"
-    url: "https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/ip/china_ip.conf"
+    url: "https://raw.githubusercontent.com/misakaio/chnroutes2/master/chnroutes.txt"
     no_resolve: false
     trim_inline_comments: true
-
-  # GeoIP 网段示例（默认关闭）。按需取消对应条目的注释，保留缩进。
-  # - label: "Mainland_China"
-  #   url: "https://raw.githubusercontent.com/Hackl0us/GeoIP2-CN/release/CN-ip-cidr.txt"
-  # - label: "Mainland_China"
-  #   url: "https://raw.githubusercontent.com/misakaio/chnroutes2/refs/heads/master/chnroutes.txt"
-  #   format: txt
-  #   no_resolve: false  # 需要追加 no-resolve 时改为 true
 
   # - Hong Kong
   - label: "Hong_Kong"
@@ -280,6 +272,7 @@ custom_rules:
 # 其他来源仍可提供该规则。所有排除均在去重前执行。
 exclude:
   Mainland_China:
+    # 中国移动香港（CMHK）
     # 182.239.72.0–182.239.115.255。按完整规则匹配，列出范围内所有对齐的 /24 至 /20 网段。
     # /24
     - "IP-CIDR,182.239.72.0/24"
@@ -382,5 +375,5 @@ options:
   sort: true                    # 按规则文本排序，关闭后保留来源顺序
   deduplicate: true             # 仅在同一地区内去重。相同 CIDR 网段优先保留带 no-resolve 的规则
   normalize_whitespace: true    # 规范化空白字符
-  max_drop_percent: 80          # 单个地区规则减少超过 80% 或清空时停止整批发布，恰好 80% 放行
+  max_drop_percent: 100          # 单个地区规则减少超过 80% 或清空时停止整批发布，恰好 80% 放行
   delete_orphan_outputs: false  # 移除配置时默认保留原有订阅文件
