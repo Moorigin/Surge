@@ -273,23 +273,23 @@ class MergeTests(unittest.TestCase):
                 with self.subTest(fmt=fmt, value=value), self.assertRaisesRegex(ValueError, "no_resolve"):
                     merger.source_rules("1.0.1.0/24", {"format": fmt, "no_resolve": value}, True)
 
-    def test_no_resolve_only_affects_cidr_in_lists_and_confs(self):
-        cidrs = ["IP-CIDR,192.0.2.0/24", "IP-CIDR6,2001:db8::/32"]
+    def test_no_resolve_for_ip_rules_in_lists_and_confs(self):
+        ip_rules = ["IP-CIDR,192.0.2.0/24", "IP-CIDR6,2001:db8::/32", "IP-ASN,12345", "GEOIP,CN"]
         unchanged = ["IP-CIDR,198.51.100.0/24,no-resolve",
                      "IP-CIDR6,2001:db8:1::/48,no-resolve,extended-matching",
-                     "IP-ASN,12345", "GEOIP,CN", "DOMAIN,example.org", "SRC-IP,192.0.2.0/24"]
-        text = "\n".join(cidrs + unchanged)
+                     "DOMAIN,example.org", "SRC-IP,192.0.2.0/24"]
+        text = "\n".join(ip_rules + unchanged)
         for path in ("rules.list", "rules.conf"):
             with self.subTest(path=path):
                 src = {"path": path}
                 disabled = dict(src, no_resolve=False)
-                unmarked = cidrs + ["IP-CIDR,198.51.100.0/24",
-                                    "IP-CIDR6,2001:db8:1::/48,extended-matching"] + unchanged[2:]
+                unmarked = ip_rules + ["IP-CIDR,198.51.100.0/24",
+                                       "IP-CIDR6,2001:db8:1::/48,extended-matching"] + unchanged[2:]
                 self.assertEqual(merger.source_rules(text, disabled, True), unmarked)
                 self.assertEqual(merger.source_rules(text, src, True), unmarked)
                 enabled = dict(src, no_resolve=True)
                 result = merger.source_rules(text, enabled, True)
-                self.assertEqual(result, [r + ",no-resolve" for r in cidrs] + unchanged)
+                self.assertEqual(result, [r + ",no-resolve" for r in ip_rules] + unchanged)
                 self.assertEqual(merger.source_rules("\n".join(result), enabled, True), result)
                 self.assertEqual(merger.source_rules("\n".join(result), disabled, True), unmarked)
 
@@ -300,9 +300,36 @@ class MergeTests(unittest.TestCase):
                 "IP-ASN,12345,no-resolve\nGEOIP,CN,no-resolve\nDOMAIN,no-resolve.example")
         expected = ["IP-CIDR,192.0.2.0/24,extended-matching # no-resolve",
                     "IP-CIDR6,2001:db8::/32 // kept",
-                    "IP-ASN,12345,no-resolve", "GEOIP,CN,no-resolve", "DOMAIN,no-resolve.example"]
+                    "IP-ASN,12345", "GEOIP,CN", "DOMAIN,no-resolve.example"]
         self.assertEqual(merger.source_rules(text, src, True), expected)
         self.assertEqual(merger.source_rules("\n".join(expected), src, True), expected)
+
+    def test_geoip_and_asn_flags_preserve_comments_and_other_parameters(self):
+        text = "GEOIP,HK, NO-RESOLVE ,extended-matching # keep\nIP-ASN,64500 // no-resolve"
+        enabled = {"path": "input.list", "no_resolve": True}
+        marked = merger.source_rules(text, enabled, True)
+        self.assertEqual(marked, ["GEOIP,HK, NO-RESOLVE ,extended-matching # keep",
+                                  "IP-ASN,64500,no-resolve // no-resolve"])
+        self.assertEqual(merger.source_rules("\n".join(marked), {"path": "input.list"}, True),
+                         ["GEOIP,HK,extended-matching # keep", "IP-ASN,64500 // no-resolve"])
+
+    def test_geoip_and_asn_source_flags_before_exclusions_and_dedup(self):
+        (self.root / "profile.conf").write_text(
+            "[Rule]\nGEOIP,CN,Proxy,no-resolve\nIP-ASN,64500,Proxy\n"
+            "IP-ASN,64500,Proxy,no-resolve\nGEOIP,JP,DIRECT\n")
+        src = {"path": "profile.conf", "policies": ["Proxy"]}
+        self.cfg["sources"].extend([
+            dict(src, label="A", no_resolve=False, exclude=["IP-ASN,64500"]),
+            dict(src, label="B", no_resolve=True),
+        ])
+        self.cfg["custom_rules"] = {"A": ["IP-ASN,64501,no-resolve"], "B": ["GEOIP,HK"]}
+        self.cfg["exclude"] = {"B": ["GEOIP,CN,no-resolve"]}
+        self.cfg["options"] = {"exclude_subnets": ["A", "B"]}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:],
+                         self.rules + ["GEOIP,CN", "IP-ASN,64501,no-resolve"])
+        self.assertEqual((self.out / "B.list").read_text().splitlines()[4:],
+                         ["IP-ASN,64500,no-resolve", "GEOIP,HK"])
 
     def test_false_applies_before_exclusions_and_regional_dedup(self):
         plain = "IP-CIDR,192.0.2.0/24"

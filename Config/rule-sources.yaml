@@ -3,7 +3,8 @@
 # 自动忽略整行注释。每个来源都必须下载成功且有效，否则不发布本批规则。
 # format 默认 auto，可手动指定 list、conf 或 txt。
 # .txt 每行写一个 CIDR 网段，IPv4 自动补 IP-CIDR，IPv6 自动补 IP-CIDR6。
-# .list、.conf、.txt 均可在 url 或 path 同级设置 no_resolve，仅影响 IP-CIDR 和 IP-CIDR6。
+# .list、.conf、.txt 均可在 url 或 path 同级设置 no_resolve。
+# 仅影响来源中的 IP-CIDR、IP-CIDR6、GEOIP 和 IP-ASN，不改写 custom_rules。
 # true 补齐 no-resolve，false 或省略时移除上游标记。先转换，再应用排除规则。
 # 同地区多来源提供同一网段时，去重仍优先保留转换后带 no-resolve 的版本。
 # 如果 .txt 已含规则类型，指定 format: list。exclude 按转换后的完整规则填写。

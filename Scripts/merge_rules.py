@@ -162,24 +162,24 @@ def txt_rules(lines):
         yield f"{kind},{network}"
 
 
-def cidr_fields(line):
-    """Read CIDR fields without treating an inline comment as a flag."""
+def ip_rule_fields(line):
+    """Read the match value and no-resolve flag before any inline comment."""
     comment = re.search(r"\s+(?:#|;|//)", line)
     end = comment.start() if comment else len(line)
-    _, address, *flags = line[:end].split(",")
-    return address.strip(), any(flag.strip().lower() == "no-resolve" for flag in flags), end
+    _, value, *flags = line[:end].split(",")
+    return value.strip(), any(flag.strip().lower() == "no-resolve" for flag in flags), end
 
 
 def set_no_resolve(line, enabled):
     """Apply the source setting without changing other flags or comments."""
-    _, marked, end = cidr_fields(line)
+    _, marked, end = ip_rule_fields(line)
     if marked == enabled:
         return line
     if enabled:
         return line[:end] + ",no-resolve" + line[end:]
-    kind, address, *flags = line[:end].split(",")
+    kind, value, *flags = line[:end].split(",")
     remaining = [flag for flag in flags if flag.strip().lower() != "no-resolve"]
-    return ",".join([kind, address, *remaining]) + line[end:]
+    return ",".join([kind, value, *remaining]) + line[end:]
 
 
 def source_rules(text, src, normalize_ws):
@@ -220,7 +220,7 @@ def source_rules(text, src, normalize_ws):
         line = normalize(raw, normalize_ws) if fmt == "list" else raw
         kind = rule_type(line)
         if not allowed or kind in allowed:
-            if kind in {"IP-CIDR", "IP-CIDR6"}:
+            if kind in {"IP-CIDR", "IP-CIDR6", "GEOIP", "IP-ASN"}:
                 line = set_no_resolve(line, no_resolve)
             rules.append(line)
     if not rules:
@@ -270,7 +270,7 @@ def exclude_subnets(rules, exclusions):
         if not blocked.get(kind):
             yield line
             continue
-        address, _, _ = cidr_fields(line)
+        address, _, _ = ip_rule_fields(line)
         network = ip_network(address)
         parts = [network]
         for subnet in blocked[kind]:
@@ -295,7 +295,7 @@ def deduplicate_rules(rules):
         kind = line.partition(",")[0].strip()
         key, preferred = line, False
         if kind in {"IP-CIDR", "IP-CIDR6"}:
-            address, preferred, _ = cidr_fields(line)
+            address, preferred, _ = ip_rule_fields(line)
             try:
                 network = ip_network(address)
             except ValueError:

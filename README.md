@@ -52,7 +52,7 @@ sources:
 | `url` / `path` | 二选一。远程文件填 `url`，仓库内文件填相对于仓库根目录的 `path`。 |
 | `format` | 默认 `auto`。优先将 `.txt` 识别为网段列表，再根据 `.conf` 后缀或配置段标题识别 Surge 配置，其余按 `list` 解析。可手动指定 `txt`、`conf` 或 `list`。 |
 | `trim_inline_comments` | 设为 `true` 时，去掉 `list` 规则末尾由空白和 `#` 引出的注释。 |
-| `no_resolve` | 适用于 `list`、`conf` 和 `txt`，按来源设置。仅对 `IP-CIDR` 和 `IP-CIDR6` 生效。设为 `true` 时补齐标记，设为 `false` 或省略时移除上游标记。 |
+| `no_resolve` | 按来源设置，适用于 `IP-CIDR`、`IP-CIDR6`、`GEOIP` 和 `IP-ASN`。设为 `true` 时补齐标记，设为 `false` 或省略时移除上游标记。 |
 | `allow_types` | 可选的规则类型列表，例如 `["DOMAIN", "DOMAIN-SUFFIX"]`。留空时保留全部支持的类型。 |
 | `policies` | 仅用于 `conf`。按原策略名筛选，例如 `["Proxy", "🇺🇸LAX"]`。 |
 
@@ -75,7 +75,9 @@ sources:
 | `true` | 保留，不重复追加 | 追加 |
 | `false` 或省略 | 移除 | 保持不带标记 |
 
-其他匹配参数保持不变。`IP-ASN`、`GEOIP`、域名规则和手写的 `custom_rules` 不受该开关影响。
+例如，开启后，`GEOIP,HK` 会变为 `GEOIP,HK,no-resolve`。关闭或省略时，`IP-ASN,132203,no-resolve` 会变为 `IP-ASN,132203`。其他匹配参数保持不变。域名规则和手写的 `custom_rules` 不受该开关影响。
+
+如果 `.txt` 文件包含 `GEOIP` 或 `IP-ASN` 等完整规则，请指定 `format: list`。默认的 `txt` 格式只读取裸 CIDR 网段。
 
 脚本先按来源转换，再执行排除和地区内去重。使用精确匹配时，`false` 对应的排除项写成 `IP-CIDR,1.0.1.0/24`，`true` 对应的排除项写成 `IP-CIDR,1.0.1.0/24,no-resolve`。同一地区内，若其他来源或手写规则仍提供同一网段的带标记版本，去重时仍优先保留带标记的版本。
 
