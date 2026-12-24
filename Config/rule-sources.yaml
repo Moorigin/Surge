@@ -172,8 +172,6 @@ custom_rules:
     - "DOMAIN-SUFFIX,halomt.com"
     - "DOMAIN-SUFFIX,holysalt.org"
     - "DOMAIN-SUFFIX,manfuz.co"
-    # SHEIN ERP
-    - "IP-CIDR,183.36.251.228"
 
   Hong_Kong:
     # Charles Schwab
