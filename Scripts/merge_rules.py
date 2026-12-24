@@ -8,6 +8,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from html import escape
 from http.client import HTTPException
+from ipaddress import ip_network
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
@@ -145,18 +146,39 @@ def conf_rules(lines, policies, sectioned):
         print("[WARN] combining multiple policies; set policies to select a subset", file=sys.stderr)
 
 
+def txt_rules(lines):
+    """Convert one bare CIDR per line without broadening misaligned networks."""
+    for number, line in enumerate(lines, 1):
+        if not line or line.startswith(("#", ";", "//")):
+            continue
+        cidr = re.split(r"\s+(?:#|;|//)", line, maxsplit=1)[0]
+        try:
+            if not re.fullmatch(r"[0-9a-fA-F:.]+/[0-9]+", cidr):
+                raise ValueError("expected an address and prefix length")
+            network = ip_network(cidr, strict=True)
+        except ValueError as exc:
+            raise ValueError(f"txt line {number}: invalid CIDR {cidr[:120]!r}: {exc}") from exc
+        kind = "IP-CIDR" if network.version == 4 else "IP-CIDR6"
+        yield f"{kind},{network}"
+
+
 def source_rules(text, src, normalize_ws):
     allowed = src.get("allow_types", [])
     if not isinstance(allowed, list) or any(t not in RULE_TYPES for t in allowed):
         raise ValueError(f"invalid allow_types: {allowed!r}")
     fmt = src.get("format", "auto")
-    if fmt not in ("auto", "list", "conf"):
-        raise ValueError("format must be auto, list or conf")
+    if fmt not in ("auto", "list", "conf", "txt"):
+        raise ValueError("format must be auto, list, conf or txt")
     lines = [s.strip() for s in text.lstrip("\ufeff").splitlines()]
     sectioned = any(SECTION.fullmatch(s) for s in lines)
     if fmt == "auto":
         path = urlsplit(src["url"]).path if src.get("url") else src.get("path", "")
-        fmt = "conf" if sectioned or path.lower().endswith(".conf") else "list"
+        if path.lower().endswith(".txt"):
+            fmt = "txt"
+        elif sectioned or path.lower().endswith(".conf"):
+            fmt = "conf"
+        else:
+            fmt = "list"
     policies = src.get("policies", [])
     if not isinstance(policies, list) or not all(isinstance(p, str) and p for p in policies):
         raise ValueError("policies must be a list of policy names")
@@ -164,6 +186,8 @@ def source_rules(text, src, normalize_ws):
         lines = conf_rules(lines, policies, sectioned)
     elif policies:
         raise ValueError("policies requires a conf source")
+    elif fmt == "txt":
+        lines = txt_rules(lines)
     rules = []
     for raw in lines:
         if not raw or raw.startswith(("#", "//", ";")):

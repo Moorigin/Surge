@@ -170,6 +170,53 @@ class MergeTests(unittest.TestCase):
             self.build()
         self.assertEqual(self.a.read_bytes(), before)
 
+    def test_remote_txt_detects_extension_and_converts_cidrs(self):
+        src = {"url": "https://example.org/CN.TXT?raw=1#latest"}
+        text = ("\ufeff# routes\r\n; comment\r\n// comment\r\n\r\n"
+                "  1.0.1.0/24  # network\r\n2001:0db8::/32 ; ipv6\n1.2.3.4/32")
+        self.assertEqual(merger.source_rules(text, src, True), [
+            "IP-CIDR,1.0.1.0/24", "IP-CIDR6,2001:db8::/32", "IP-CIDR,1.2.3.4/32"])
+        src["allow_types"] = ["IP-CIDR6"]
+        self.assertEqual(merger.source_rules(text, src, True), ["IP-CIDR6,2001:db8::/32"])
+
+    def test_txt_format_overrides(self):
+        self.assertEqual(merger.source_rules("1.1.8.0/24", {"format": "txt"}, True),
+                         ["IP-CIDR,1.1.8.0/24"])
+        typed = "IP-CIDR,1.1.8.0/24,no-resolve"
+        self.assertEqual(merger.source_rules(typed, {"path": "ips.txt", "format": "list"}, True),
+                         [typed])
+        with self.assertRaisesRegex(ValueError, "policies"):
+            merger.source_rules("1.1.8.0/24", {"format": "txt", "policies": ["Proxy"]}, True)
+
+    @patch("Scripts.merge_rules.fetch_url")
+    def test_txt_merges_with_list_and_conf_and_respects_exclusions(self, fetch):
+        (self.root / "cn.txt").write_text("1.0.1.0/24\n1.0.2.0/23\n1.2.4.0/24\n")
+        (self.root / "cn.conf").write_text("IP-CIDR,1.0.1.0/24\n")
+        fetch.return_value = "# aggregated routes\n1.2.4.0/24\n1.8.1.0/24\n1.8.8.0/24"
+        self.cfg["sources"].extend([
+            {"label": "A", "path": "cn.txt", "exclude": ["IP-CIDR,1.2.4.0/24"]},
+            {"label": "A", "path": "cn.conf"},
+            {"label": "A", "url": "https://example.org/chnroutes.txt"},
+        ])
+        self.cfg["exclude"] = {"A": ["IP-CIDR,1.8.1.0/24"]}
+        self.cfg["custom_rules"] = {"A": ["IP-CIDR,1.8.8.0/24"]}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + [
+            "IP-CIDR,1.0.1.0/24", "IP-CIDR,1.0.2.0/23", "IP-CIDR,1.2.4.0/24", "IP-CIDR,1.8.8.0/24"])
+
+    def test_bad_txt_rejects_entire_source_and_keeps_previous_file(self):
+        before = self.a.read_bytes()
+        self.cfg["sources"].append({"label": "A", "path": "bad.txt"})
+        for bad in ("192.0.2.1", "192.0.2.1/24", "192.0.2.0/33", "2001:db8::/129",
+                    "999.1.1.0/24", "<html>error</html>", "DOMAIN,example.com"):
+            with self.subTest(bad=bad):
+                (self.root / "bad.txt").write_text("1.0.1.0/24\n# rows\n" + bad)
+                with self.assertRaisesRegex(ValueError, r"bad\.txt.*txt line 3: invalid CIDR"):
+                    self.build()
+                self.assertEqual(self.a.read_bytes(), before)
+        with self.assertRaisesRegex(ValueError, "no usable rules"):
+            merger.source_rules("# empty\n", {"format": "txt"}, True)
+
     def test_ipv6_and_comments(self):
         rule = "IP-CIDR6,2001:db8::/32,no-resolve"
         src = {"allow_types": ["IP-CIDR6"], "trim_inline_comments": True}
