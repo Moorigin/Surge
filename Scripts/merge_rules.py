@@ -289,7 +289,7 @@ def exclude_subnets(rules, exclusions):
 
 
 def deduplicate_rules(rules):
-    """Keep the first position per region, preferring a no-resolve CIDR on ties."""
+    """Keep the first position per region and prefer IP rules with no-resolve."""
     selected = {}
     for line in rules:
         kind = line.partition(",")[0].strip()
@@ -303,6 +303,13 @@ def deduplicate_rules(rules):
                 pass
             else:
                 key = (kind, network)
+        elif kind in {"GEOIP", "IP-ASN"}:
+            value, preferred, _ = ip_rule_fields(line)
+            if kind == "GEOIP":
+                value = value.upper()
+            elif value.isdecimal():
+                value = value.lstrip("0") or "0"
+            key = (kind, value)
         if key not in selected or (preferred and not selected[key][1]):
             selected[key] = (line, preferred)
     return [line for line, _ in selected.values()]

@@ -79,11 +79,42 @@ class MergeTests(unittest.TestCase):
                     self.assertEqual(merger.deduplicate_rules([first, self.rules[0], last, marked]),
                                      [marked, self.rules[0]])
 
-    def test_dedup_keeps_distinct_prefixes_and_non_cidr_parameters(self):
+    def test_dedup_keeps_distinct_networks_codes_asns_and_domain_flags(self):
         keep = ["IP-CIDR,192.0.2.0/24,no-resolve", "IP-CIDR,192.0.2.0/25",
                 "IP-CIDR6,2001:db8::/32", "IP-CIDR6,2001:db8::/48,no-resolve",
-                "IP-ASN,12345", "IP-ASN,12345,no-resolve", "DOMAIN,example.com"]
+                "IP-ASN,12345", "IP-ASN,12346,no-resolve", "GEOIP,CN", "GEOIP,HK",
+                "DOMAIN,example.com", "DOMAIN,example.com,extended-matching"]
         self.assertEqual(merger.deduplicate_rules(keep + keep), keep)
+
+    def test_geoip_and_asn_prefer_no_resolve_in_either_order(self):
+        for plain, marked in (
+            ("GEOIP,hk # no-resolve", "GEOIP,HK, NO-RESOLVE ,extended-matching"),
+            ("IP-ASN,064500", "IP-ASN,64500,no-resolve // keep"),
+        ):
+            for first, last in ((plain, marked), (marked, plain)):
+                with self.subTest(first=first, last=last):
+                    rules = [first, self.rules[0], last, marked]
+                    self.assertEqual(merger.deduplicate_rules(rules), [marked, self.rules[0]])
+
+    def test_geoip_and_asn_dedup_is_regional_and_after_exclusions(self):
+        plain = ["GEOIP,HK", "IP-ASN,64500"]
+        marked = [rule + ",no-resolve" for rule in plain]
+        (self.root / "ip.list").write_text("\n".join(plain))
+        self.cfg["sources"].extend([
+            {"label": "A", "path": "ip.list"},
+            {"label": "B", "path": "ip.list"},
+        ])
+        self.cfg["custom_rules"] = {"A": marked}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + marked)
+        self.assertEqual((self.out / "B.list").read_text().splitlines()[4:], plain)
+        self.cfg["exclude"] = {"A": marked}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + plain)
+        self.cfg["exclude"] = {}
+        self.cfg["options"] = {"deduplicate": False}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + plain + marked)
 
     def test_cidr_dedup_is_regional_and_runs_after_exclusions(self):
         plain = "IP-CIDR,192.0.2.0/24"
