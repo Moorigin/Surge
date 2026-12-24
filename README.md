@@ -52,7 +52,7 @@ sources:
 | `url` / `path` | 二选一。远程文件填 `url`，仓库内文件填相对于仓库根目录的 `path`。 |
 | `format` | 默认 `auto`。优先将 `.txt` 识别为网段列表，再根据 `.conf` 后缀或配置段标题识别 Surge 配置，其余按 `list` 解析。可手动指定 `txt`、`conf` 或 `list`。 |
 | `trim_inline_comments` | 设为 `true` 时，去掉 `list` 规则末尾由空白和 `#` 引出的注释。 |
-| `no_resolve` | 适用于 `list`、`conf` 和 `txt`，按来源设置，默认为 `false`。开启后只给缺少 `no-resolve` 的 `IP-CIDR` 和 `IP-CIDR6` 规则追加该标记。 |
+| `no_resolve` | 适用于 `list`、`conf` 和 `txt`，按来源设置。仅对 `IP-CIDR` 和 `IP-CIDR6` 生效。设为 `true` 时补齐标记，设为 `false` 或省略时移除上游标记。 |
 | `allow_types` | 可选的规则类型列表，例如 `["DOMAIN", "DOMAIN-SUFFIX"]`。留空时保留全部支持的类型。 |
 | `policies` | 仅用于 `conf`。按原策略名筛选，例如 `["Proxy", "🇺🇸LAX"]`。 |
 
@@ -60,19 +60,24 @@ sources:
 
 #### 按来源设置 `no_resolve`
 
-在需要开启的来源下，将 `no_resolve: true` 与 `url` 或 `path` 对齐。例如，给已有的中国大陆 IP 来源启用此选项时，修改原条目即可。
+在来源条目下，将 `no_resolve` 与 `url` 或 `path` 对齐。下面的示例会移除该来源中 CIDR 规则已有的 `no-resolve`。
 
 ```yaml
 sources:
   - label: "Mainland_China"
     url: "https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/ip/china_ip.conf"
     trim_inline_comments: true
-    no_resolve: true
+    no_resolve: false
 ```
 
-省略该字段或设为 `false` 时，来源中已有的 `no-resolve` 仍会保留。开启后，脚本不会重复追加已有标记，也不会修改 `IP-ASN`、`GEOIP`、域名规则或 `custom_rules` 中的条目。
+| 来源设置 | 上游有 `no-resolve` | 上游无 `no-resolve` |
+| --- | --- | --- |
+| `true` | 保留，不重复追加 | 追加 |
+| `false` 或省略 | 移除 | 保持不带标记 |
 
-排除按转换后的完整规则匹配。开启后，排除项也要带上后缀，例如 `exclude: ["IP-CIDR,1.0.1.0/24,no-resolve"]`。如果同一地区仍有其他来源提供不带后缀的版本，该版本会保留。
+其他匹配参数保持不变。`IP-ASN`、`GEOIP`、域名规则和手写的 `custom_rules` 不受该开关影响。
+
+脚本先按来源转换，再执行排除和地区内去重。设为 `false` 时，排除项写成 `IP-CIDR,1.0.1.0/24`，设为 `true` 时写成 `IP-CIDR,1.0.1.0/24,no-resolve`。同一地区内，若其他来源或手写规则仍提供同一网段的带标记版本，去重时仍优先保留带标记的版本。
 
 #### 导入 GeoIP 网段列表（`.txt`）
 

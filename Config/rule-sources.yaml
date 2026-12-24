@@ -3,8 +3,9 @@
 # 自动忽略整行注释。每个来源都必须下载成功且有效，否则不发布本批规则。
 # format 默认 auto，可手动指定 list、conf 或 txt。
 # .txt 每行写一个 CIDR 网段，IPv4 自动补 IP-CIDR，IPv6 自动补 IP-CIDR6。
-# .list、.conf、.txt 均可在 url 或 path 同级设置 no_resolve: true，默认关闭。
-# 仅给 IP-CIDR 和 IP-CIDR6 追加 ,no-resolve。已有标记不重复添加，关闭时也不移除。
+# .list、.conf、.txt 均可在 url 或 path 同级设置 no_resolve，仅影响 IP-CIDR 和 IP-CIDR6。
+# true 补齐 no-resolve，false 或省略时移除上游标记。先转换，再按完整规则排除。
+# 同地区多来源提供同一网段时，去重仍优先保留转换后带 no-resolve 的版本。
 # 如果 .txt 已含规则类型，指定 format: list。exclude 按转换后的完整规则填写。
 # .conf 支持纯规则、纯域名（前导点表示域名后缀）和完整 Surge 配置的 [Rule] 段。
 # 只保留匹配条件和 no-resolve / extended-matching / include-children 等匹配参数。

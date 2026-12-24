@@ -92,7 +92,7 @@ class MergeTests(unittest.TestCase):
         (self.root / "extra.conf").write_text(marked + "\n")
         self.cfg["sources"].extend([
             {"label": "A", "path": "ips.txt"},
-            {"label": "A", "path": "extra.conf"},
+            {"label": "A", "path": "extra.conf", "no_resolve": True},
             {"label": "B", "path": "ips.txt"},
         ])
         self.cfg["custom_rules"] = {"A": [plain, marked]}
@@ -247,13 +247,49 @@ class MergeTests(unittest.TestCase):
         for path in ("rules.list", "rules.conf"):
             with self.subTest(path=path):
                 src = {"path": path}
-                self.assertEqual(merger.source_rules(text, src, True), cidrs + unchanged)
-                self.assertEqual(merger.source_rules(text, dict(src, no_resolve=False), True),
-                                 cidrs + unchanged)
+                disabled = dict(src, no_resolve=False)
+                unmarked = cidrs + ["IP-CIDR,198.51.100.0/24",
+                                    "IP-CIDR6,2001:db8:1::/48,extended-matching"] + unchanged[2:]
+                self.assertEqual(merger.source_rules(text, disabled, True), unmarked)
+                self.assertEqual(merger.source_rules(text, src, True), unmarked)
                 enabled = dict(src, no_resolve=True)
                 result = merger.source_rules(text, enabled, True)
                 self.assertEqual(result, [r + ",no-resolve" for r in cidrs] + unchanged)
                 self.assertEqual(merger.source_rules("\n".join(result), enabled, True), result)
+                self.assertEqual(merger.source_rules("\n".join(result), disabled, True), unmarked)
+
+    def test_false_removes_only_no_resolve_flags_and_keeps_comments(self):
+        src = {"path": "a.list", "no_resolve": False}
+        text = ("IP-CIDR,192.0.2.0/24, NO-RESOLVE ,extended-matching,no-resolve # no-resolve\n"
+                "IP-CIDR6,2001:db8::/32,no-resolve // kept\n"
+                "IP-ASN,12345,no-resolve\nGEOIP,CN,no-resolve\nDOMAIN,no-resolve.example")
+        expected = ["IP-CIDR,192.0.2.0/24,extended-matching # no-resolve",
+                    "IP-CIDR6,2001:db8::/32 // kept",
+                    "IP-ASN,12345,no-resolve", "GEOIP,CN,no-resolve", "DOMAIN,no-resolve.example"]
+        self.assertEqual(merger.source_rules(text, src, True), expected)
+        self.assertEqual(merger.source_rules("\n".join(expected), src, True), expected)
+
+    def test_false_applies_before_exclusions_and_regional_dedup(self):
+        plain = "IP-CIDR,192.0.2.0/24"
+        marked = plain + ",no-resolve"
+        (self.root / "cn.conf").write_text(
+            "[Rule]\nIP-CIDR,192.0.2.0/24,Proxy,no-resolve\n"
+            "IP-CIDR6,2001:db8::/32,Proxy,no-resolve\n")
+        (self.root / "cn.list").write_text(marked + "\n" + plain)
+        self.cfg["sources"].extend([
+            {"label": "A", "path": "cn.conf", "no_resolve": False,
+             "exclude": ["IP-CIDR6,2001:db8::/32"]},
+            {"label": "A", "path": "cn.list", "no_resolve": False},
+            {"label": "B", "path": "cn.list", "no_resolve": True},
+        ])
+        custom = "IP-CIDR,198.51.100.0/24,no-resolve"
+        self.cfg["custom_rules"] = {"A": [custom]}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + [plain, custom])
+        self.assertEqual((self.out / "B.list").read_text().splitlines()[4:], [marked])
+        self.cfg["sources"].append({"label": "A", "path": "cn.list", "no_resolve": True})
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + [marked, custom])
 
     def test_list_no_resolve_respects_comments_case_and_other_flags(self):
         src = {"url": "https://example.org/a.list", "no_resolve": True}
@@ -299,7 +335,7 @@ class MergeTests(unittest.TestCase):
                          ["IP-CIDR,1.1.8.0/24"])
         typed = "IP-CIDR,1.1.8.0/24,no-resolve"
         self.assertEqual(merger.source_rules(typed, {"path": "ips.txt", "format": "list"}, True),
-                         [typed])
+                         ["IP-CIDR,1.1.8.0/24"])
         with self.assertRaisesRegex(ValueError, "policies"):
             merger.source_rules("1.1.8.0/24", {"format": "txt", "policies": ["Proxy"]}, True)
 
@@ -334,7 +370,7 @@ class MergeTests(unittest.TestCase):
 
     def test_ipv6_and_comments(self):
         rule = "IP-CIDR6,2001:db8::/32,no-resolve"
-        src = {"allow_types": ["IP-CIDR6"], "trim_inline_comments": True}
+        src = {"allow_types": ["IP-CIDR6"], "trim_inline_comments": True, "no_resolve": True}
         text = "\ufeff# header\nDOMAIN,x\n" + rule + " # comment"
         self.assertEqual(merger.source_rules(text, src, True), [rule])
 
@@ -355,7 +391,7 @@ FINAL,Proxy
 [Host]
 DOMAIN,wrong.example,Proxy
 """
-        src = {"url": "https://example.org/profile", "policies": ["Proxy", "🇺🇸LAX"]}
+        src = {"url": "https://example.org/profile", "policies": ["Proxy", "🇺🇸LAX"], "no_resolve": True}
         self.assertEqual(merger.source_rules(text, src, True), [
             "DOMAIN-SUFFIX,site.example,extended-matching",
             "IP-CIDR6,2001:db8::/32,no-resolve",
@@ -375,7 +411,7 @@ DOMAIN,wrong.example,Proxy
         self.cfg["exclude"] = {"A": ["DOMAIN-SUFFIX,other.example"]}
         self.build()
         self.assertEqual(self.a.read_text().splitlines()[4:],
-                         self.rules + ["IP-CIDR,192.0.2.0/24,no-resolve"])
+                         self.rules + ["IP-CIDR,192.0.2.0/24"])
 
     def test_local_domain_set_conf(self):
         (self.root / "hosts.conf").write_text("a.example # exact\n.b.example\n; note\n")

@@ -170,12 +170,16 @@ def cidr_fields(line):
     return address.strip(), any(flag.strip().lower() == "no-resolve" for flag in flags), end
 
 
-def add_no_resolve(line):
-    """Add the CIDR flag before any retained inline comment."""
+def set_no_resolve(line, enabled):
+    """Apply the source setting without changing other flags or comments."""
     _, marked, end = cidr_fields(line)
-    if marked:
+    if marked == enabled:
         return line
-    return line[:end] + ",no-resolve" + line[end:]
+    if enabled:
+        return line[:end] + ",no-resolve" + line[end:]
+    kind, address, *flags = line[:end].split(",")
+    remaining = [flag for flag in flags if flag.strip().lower() != "no-resolve"]
+    return ",".join([kind, address, *remaining]) + line[end:]
 
 
 def source_rules(text, src, normalize_ws):
@@ -216,8 +220,8 @@ def source_rules(text, src, normalize_ws):
         line = normalize(raw, normalize_ws) if fmt == "list" else raw
         kind = rule_type(line)
         if not allowed or kind in allowed:
-            if no_resolve and kind in {"IP-CIDR", "IP-CIDR6"}:
-                line = add_no_resolve(line)
+            if kind in {"IP-CIDR", "IP-CIDR6"}:
+                line = set_no_resolve(line, no_resolve)
             rules.append(line)
     if not rules:
         raise ValueError("source returned no usable rules")
