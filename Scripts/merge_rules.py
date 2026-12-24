@@ -294,6 +294,7 @@ def deduplicate_rules(rules):
     networks = {}
     domains = {}
     suffixes = {}
+    keywords = set()
     for line in rules:
         kind = line.partition(",")[0].strip()
         key, preferred = line, False
@@ -314,24 +315,31 @@ def deduplicate_rules(rules):
             elif value.isdecimal():
                 value = value.lstrip("0") or "0"
             key = (kind, value)
-        elif kind in {"DOMAIN", "DOMAIN-SUFFIX"}:
+        elif kind in {"DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD"}:
             try:
-                _, host, *flags = conf_fields(line)
+                _, value, *flags = conf_fields(line)
             except ValueError:
                 pass  # Keep unrecognized upstream lines for exact-text deduplication.
             else:
-                host = host.lower().removesuffix(".")
-                if re.fullmatch(r"[\w-]+(?:\.[\w-]+)*", host):
-                    flags = frozenset(flag.lower() for flag in flags)
-                    if kind == "DOMAIN-SUFFIX":
-                        suffixes.setdefault(host, set()).add(flags)
-                        host = host.partition(".")[2]  # A suffix cannot cover itself.
-                    domains[line] = (host, flags)
+                flags = frozenset(flag.lower() for flag in flags)
+                if kind == "DOMAIN-KEYWORD":
+                    keywords.add((value.lower(), flags))  # Dots are literal, even at the end.
+                else:
+                    host = value.lower().removesuffix(".")
+                    if re.fullmatch(r"[\w-]+(?:\.[\w-]+)*", host):
+                        domains[line] = (kind, host, flags)
+                        if kind == "DOMAIN-SUFFIX":
+                            suffixes.setdefault(host, set()).add(flags)
         if key not in selected or (preferred and not selected[key][1]):
             selected[key] = (line, preferred)
 
-    # Check complete labels after collecting all sources, in either input order.
-    for line, (host, flags) in domains.items():
+    # Keywords match anywhere in the full name. Suffixes match complete labels.
+    for line, (kind, host, flags) in domains.items():
+        if any(word in host and flags <= word_flags for word, word_flags in keywords):
+            del selected[line]
+            continue
+        if kind == "DOMAIN-SUFFIX":
+            host = host.partition(".")[2]  # A suffix cannot cover itself.
         while host:
             if any(flags <= parent_flags for parent_flags in suffixes.get(host, ())):
                 del selected[line]

@@ -98,7 +98,7 @@ class MergeTests(unittest.TestCase):
     def test_domain_coverage_respects_labels_types_and_matching_flags(self):
         keep = ["DOMAIN-SUFFIX,example.com", "DOMAIN,notexample.com",
                 "DOMAIN-SUFFIX,otherexample.com", "DOMAIN,example.com.org",
-                "DOMAIN-KEYWORD,example.com", "DOMAIN-WILDCARD,*.example.com",
+                "DOMAIN-KEYWORD,sub.example.com", "DOMAIN-WILDCARD,*.example.com",
                 "DOMAIN,other.org", "DOMAIN,api.other.org",
                 "DOMAIN,api.example.com,extended-matching",
                 "DOMAIN-SUFFIX,shop.example.com,extended-matching"]
@@ -107,8 +107,7 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(merger.deduplicate_rules(["DOMAIN,a.test", "DOMAIN-SUFFIX,test"]),
                          ["DOMAIN-SUFFIX,test"])
 
-    def test_domain_coverage_is_regional_after_exclusions_and_optional(self):
-        parent = "DOMAIN-SUFFIX,example.com"
+    def assert_regional_domain_coverage(self, parent):
         children = ["DOMAIN,api.example.com", "DOMAIN-SUFFIX,shop.example.com"]
         self.source.write_text("\n".join(self.rules + children))
         self.cfg["sources"].append({"label": "B", "path": "input.list"})
@@ -123,6 +122,31 @@ class MergeTests(unittest.TestCase):
         self.cfg["options"] = {"deduplicate": False}
         self.build()
         self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + children + [parent])
+
+    def test_domain_coverage_is_regional_after_exclusions_and_optional(self):
+        self.assert_regional_domain_coverage("DOMAIN-SUFFIX,example.com")
+
+    def test_keyword_covers_full_domain_and_suffix_in_either_order(self):
+        keyword = "DOMAIN-KEYWORD, TiKTok # keep"
+        children = ["DOMAIN,p16-tiktokcdn-com.example", "DOMAIN-SUFFIX,TikTokCDN.com",
+                    "DOMAIN-SUFFIX,tiktok", "DOMAIN,api.tiktok.com."]
+        for lines in ([keyword] + children, children + [keyword]):
+            with self.subTest(lines=lines):
+                self.assertEqual(merger.deduplicate_rules(lines), [keyword])
+
+    def test_keywords_are_literal_and_only_cover_compatible_domain_rules(self):
+        keep = ["DOMAIN-KEYWORD,foo.", "DOMAIN-KEYWORD,foo.bar",
+                "DOMAIN,fooXbar.example", "DOMAIN-SUFFIX,foobar.com",
+                "DOMAIN,example.foo", "DOMAIN-WILDCARD,*.foo.bar",
+                "DOMAIN,other.example # foo.bar", "IP-CIDR,192.0.2.0/24",
+                "DOMAIN-KEYWORD,192.0.", "DOMAIN,foo.net,extended-matching",
+                "DOMAIN-SUFFIX,foo.org,extended-matching"]
+        self.assertEqual(merger.deduplicate_rules(keep + ["DOMAIN,foo.bar"]), keep)
+        marked = "DOMAIN-KEYWORD,foo.,extended-matching"
+        self.assertEqual(merger.deduplicate_rules(keep[-2:] + [marked]), [marked])
+
+    def test_keyword_coverage_is_regional_after_exclusions_and_optional(self):
+        self.assert_regional_domain_coverage("DOMAIN-KEYWORD,ample.com")
 
     def test_prune_nested_cidrs_in_either_order_without_promoting_flags(self):
         for parent, children in (

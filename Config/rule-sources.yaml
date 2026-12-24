@@ -9,6 +9,7 @@
 # 同一地区、同一类型的网段、GEOIP 代码或 ASN 相同时，去重优先保留带 no-resolve 的版本。
 # 去重时还会剔除同地区内被更大网段完全覆盖的 IPv4 和 IPv6 子网，保留大网段原有参数。
 # 同地区的 DOMAIN-SUFFIX 可覆盖同名 DOMAIN 以及子域名的 DOMAIN 和 DOMAIN-SUFFIX。
+# 同地区的 DOMAIN-KEYWORD 可覆盖域名中包含该关键词的 DOMAIN 和 DOMAIN-SUFFIX，忽略大小写。
 # 如果 .txt 已含规则类型，指定 format: list。exclude 按转换后的完整规则填写。
 # .conf 支持纯规则、纯域名（前导点表示域名后缀）和完整 Surge 配置的 [Rule] 段。
 # 只保留匹配条件和 no-resolve / extended-matching / include-children 等匹配参数。
