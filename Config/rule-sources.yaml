@@ -1,4 +1,5 @@
 # 每个条目就是一个来源（URL 或本地路径），并声明要合并到哪个 label
+# 同层键名必须唯一。未知字段、无效规则和带引号的布尔值会停止发布。
 # 同一个 label 下的多个来源将按顺序合并，并去重
 # 自动忽略整行注释。每个来源都必须下载成功且有效，否则不发布本批规则。
 # format 默认 auto，可手动指定 list、conf 或 txt。
@@ -6,8 +7,9 @@
 # .list、.conf、.txt 均可在 url 或 path 同级设置 no_resolve。
 # 仅影响来源中的 IP-CIDR、IP-CIDR6、GEOIP 和 IP-ASN，不改写 custom_rules。
 # true 补齐 no-resolve，false 或省略时移除上游标记。先转换，再应用排除规则。
-# 同一地区、同一类型的网段、GEOIP 代码或 ASN 相同时，去重优先保留带 no-resolve 的版本。
-# 去重时还会剔除同地区内被更大网段完全覆盖的 IPv4 和 IPv6 子网，保留大网段原有参数。
+# 同地区、同类型、其他匹配参数相同时，相同网段、GEOIP 或 ASN 优先保留带 no-resolve 的版本。
+# ASN 比较时忽略 AS 前缀及前导零。GEOIP 和 IP-ASN 均支持 UNKNOWN。
+# 若大网段带 no-resolve，仍会保留可以触发 DNS 查询的小网段。
 # 同地区的 DOMAIN-SUFFIX 可覆盖同名 DOMAIN 以及子域名的 DOMAIN 和 DOMAIN-SUFFIX。
 # 同地区的 DOMAIN-KEYWORD 可覆盖域名中包含该关键词的 DOMAIN 和 DOMAIN-SUFFIX，忽略大小写。
 # 如果 .txt 已含规则类型，指定 format: list。exclude 按转换后的完整规则填写。
@@ -276,7 +278,7 @@ custom_rules:
 # 其他来源仍可提供该规则。所有排除均在去重前执行。
 exclude:
   Mainland_China:
-    # 中国移动香港（CMHK）。按 IPinfo 页面列出的前缀分组，保留原始网段。
+    # 中国移动香港（CMHK）。按 AS 分组，保留 IPinfo 原始网段和额外核实的前缀。
     # AS9231  https://ipinfo.io/AS9231
     - "IP-CIDR,123.136.7.0/24"
     - "IP-CIDR,123.136.15.0/24"
@@ -363,6 +365,10 @@ exclude:
     - "IP-CIDR,223.123.204.0/24"
     - "IP-CIDR,223.123.205.0/24"
     # AS137872  https://ipinfo.io/AS137872
+    # 补充两个路由表均可见的前缀，避免仅使用 IPinfo 首屏的 100 条记录。
+    # https://bgp.he.net/AS137872#_prefixes  https://bgp.tools/as/137872#prefixes
+    - "IP-CIDR,223.122.17.0/24"
+    - "IP-CIDR,223.122.25.0/24"
     - "IP-CIDR,43.252.52.0/24"
     - "IP-CIDR,43.252.53.0/24"
     - "IP-CIDR,43.252.54.0/24"

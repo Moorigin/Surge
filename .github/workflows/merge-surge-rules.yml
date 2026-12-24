@@ -14,6 +14,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: merge-surge-rules-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,6 +25,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          # A previous run may have published new lists while this run was queued.
+          ref: ${{ github.ref }}
           persist-credentials: false
 
       - name: Setup Python
@@ -56,8 +62,8 @@ jobs:
             echo "No changes in Rule/"
           fi
 
-      - name: Upload artifact (optional)
-        if: always()
+      - name: Upload published lists
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: surge-merged-lists

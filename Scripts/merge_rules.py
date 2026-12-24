@@ -31,8 +31,65 @@ RULE_TYPES = {
 }
 SECTION = re.compile(r"\[([^\]]+)\]\s*(?:(?:#|;|//).*)?$")
 DOMAIN_NAME = re.compile(r"\.?[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.[a-z][a-z0-9-]*", re.I)
-MATCH_FLAGS = {"no-resolve", "extended-matching", "include-children"}
-PROFILE_FLAGS = MATCH_FLAGS | {"pre-matching"}
+IP_TYPES = {"IP-CIDR", "IP-CIDR6", "GEOIP", "IP-ASN"}
+FLAG_TYPES = {
+    "no-resolve": IP_TYPES | {"RULE-SET"},
+    "include-children": {"PROCESS-NAME"},
+    # Keep existing IP entries carrying extended-matching distinct from plain entries.
+    "extended-matching": IP_TYPES | {"RULE-SET", "DOMAIN", "DOMAIN-SUFFIX",
+                                     "DOMAIN-KEYWORD", "DOMAIN-WILDCARD"},
+}
+PROFILE_FLAGS = set(FLAG_TYPES) | {"pre-matching"}
+
+
+class ConfigLoader(yaml.SafeLoader):
+    """Reject duplicate keys before PyYAML silently overwrites earlier entries."""
+
+    def construct_mapping(self, node, deep=False):
+        seen = {}
+        for key, _ in node.value:
+            name = "<<" if key.tag == "tag:yaml.org,2002:merge" else self.construct_object(key, deep=deep)
+            line = key.start_mark.line + 1
+            if not isinstance(name, str):
+                raise ValueError(f"YAML line {line}: expected a string key")
+            if name in seen:
+                raise ValueError(f"YAML line {line}: duplicate key {name!r} (first at line {seen[name]})")
+            seen[name] = line
+        return super().construct_mapping(node, deep=deep)
+
+
+def check_fields(mapping, path, allowed, booleans=()):
+    if not isinstance(mapping, dict):
+        raise ValueError(f"{path}: expected a mapping")
+    unknown = set(mapping) - allowed
+    if unknown:
+        raise ValueError(f"{path}: unknown fields {sorted(unknown)}")
+    for key in booleans:
+        if key in mapping and not isinstance(mapping[key], bool):
+            raise ValueError(f"{path}.{key} must be true or false")
+
+
+def validate_source(src, index):
+    path = f"sources[{index}]"
+    check_fields(src, path, {"label", "url", "path", "format", "allow_types", "policies",
+                             "exclude", "trim_inline_comments", "no_resolve"},
+                 ("trim_inline_comments", "no_resolve"))
+    label = src.get("label")
+    if not isinstance(label, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", label):
+        raise ValueError(f"{path}: invalid label {label!r}")
+    if ("url" in src) == ("path" in src):
+        raise ValueError(f"{path}: specify exactly one url or path")
+    origin = src.get("url", src.get("path"))
+    if not isinstance(origin, str) or not origin.strip() or origin != origin.strip():
+        raise ValueError(f"{path}: expected a non-empty url or path")
+    if "url" in src:
+        url = urlsplit(origin)
+        if url.scheme not in {"http", "https"} or not url.hostname or re.search(r"\s", origin):
+            raise ValueError(f"{path}: expected an HTTP(S) URL")
+    elif Path(origin).is_absolute() or ".." in Path(origin).parts:
+        raise ValueError(f"{path}: expected a repository-relative path")
+    source_options(src)
+    return label
 
 
 def fetch_url(url):
@@ -53,26 +110,76 @@ def fetch_url(url):
 
 
 def normalize(line, normalize_ws):
-    return re.sub(r"\s+", " ", line).strip() if normalize_ws else line.strip()
+    if not normalize_ws:
+        return line.strip()
+    # Spaces inside a quoted regular expression or process name are significant.
+    return re.sub(r'''"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\s+''',
+                  lambda m: " " if m[0].isspace() else m[0], line).strip()
 
 
-def rule_type(line):
-    kind, _, value = line.partition(",")
-    if kind.strip() not in RULE_TYPES or not value.partition(",")[0].strip():
-        raise ValueError(f"invalid or unsupported rule: {line[:120]!r}")
-    return kind.strip()
+def asn_key(value):
+    if value.upper() == "UNKNOWN":
+        return "UNKNOWN"
+    match = re.fullmatch(r"(?:AS)?([0-9]+)", value, re.I)
+    if not match or not 1 <= int(match[1]) <= 4294967295:
+        raise ValueError(f"invalid ASN: {value!r}")
+    return str(int(match[1]))
 
 
-def exclusions(items, normalize_ws):
+def validate_rule(fields):
+    """Validate a policy-free rule regardless of input format or exclusion settings."""
+    if len(fields) < 2 or fields[0] not in RULE_TYPES:
+        raise ValueError(f"invalid or unsupported rule: {fields[:2]!r}")
+    kind, value, *flags = fields
+    for flag in flags:
+        option = flag.lower()
+        if option not in FLAG_TYPES:
+            raise ValueError(f"unexpected policy or parameter {flag!r} in {kind}")
+        if kind not in FLAG_TYPES[option]:
+            raise ValueError(f"invalid {kind} parameter: {flag}")
+    if kind in {"IP-CIDR", "IP-CIDR6", "SRC-IP"}:
+        if not re.fullmatch(r"[0-9a-fA-F:.]+(?:/[0-9]+)?", value):
+            raise ValueError(f"invalid {kind} address: {value}")
+        network = ip_network(value, strict=True)
+        if kind != "SRC-IP" and network.version != (4 if kind == "IP-CIDR" else 6):
+            raise ValueError(f"wrong address family for {kind}: {value}")
+    elif kind == "IP-ASN":
+        asn_key(value)
+    elif kind == "GEOIP":
+        if not re.fullmatch(r"[A-Za-z]{2}|UNKNOWN", value, re.I | re.ASCII):
+            raise ValueError(f"invalid GEOIP code: {value}")
+    elif kind in {"DOMAIN", "DOMAIN-SUFFIX"}:
+        host = value.removesuffix(".")
+        if not host or len(host) > 253 or any(
+            not re.fullmatch(r"(?!-)[\w-]{1,63}(?<!-)", label) for label in host.split(".")
+        ):
+            raise ValueError(f"invalid domain: {value}")
+    elif kind in {"DEST-PORT", "SRC-PORT", "IN-PORT"}:
+        if not re.fullmatch(r"(?:[<>]=?)?[0-9]+|[0-9]+-[0-9]+", value):
+            raise ValueError(f"invalid port: {value}")
+        ports = [int(n) for n in re.findall(r"[0-9]+", value)]
+        if not 1 <= ports[0] <= ports[-1] <= 65535:
+            raise ValueError(f"invalid port range: {value}")
+    return kind
+
+
+def exclusions(items, normalize_ws, path="exclude"):
     if not isinstance(items, list) or not all(isinstance(s, str) for s in items):
         raise ValueError("exclude must be a list of full rule strings")
-    result = {normalize(item, normalize_ws) for item in items}
-    for line in result:
-        rule_type(line)
+    result = set()
+    for i, item in enumerate(items):
+        try:
+            if item.splitlines() != [item]:
+                raise ValueError("expected a single rule")
+            line = normalize(item, normalize_ws)
+            validate_rule(conf_fields(line))
+            result.add(line)
+        except ValueError as exc:
+            raise ValueError(f"{path}[{i}]: {exc}") from exc
     return result
 
 
-def conf_fields(line):
+def split_rule(line):
     """Split Surge fields without breaking quoted regexes or https:// URLs."""
     fields = []
     start = 0
@@ -97,7 +204,11 @@ def conf_fields(line):
     fields.append(line[start:].strip())
     if quote or not all(fields):
         raise ValueError("unclosed quote or empty field")
-    return fields
+    return fields, len(line)
+
+
+def conf_fields(line):
+    return split_rule(line)[0]
 
 
 def conf_rules(lines, policies, sectioned):
@@ -133,11 +244,13 @@ def conf_rules(lines, policies, sectioned):
                 imported_policies.add(policy)
             flags = []
             for item in tail:
-                if item.lower() in MATCH_FLAGS:
+                if item.lower() in FLAG_TYPES:
                     flags.append(item.lower())
                 elif item.lower() != "pre-matching" and "=" not in item:
                     raise ValueError("unexpected rule parameter")
-            yield ",".join([kind.upper(), value, *flags])
+            rule = [kind.upper(), value, *flags]
+            validate_rule(rule)
+            yield ",".join(rule)
         except ValueError as exc:
             raise ValueError(f"conf line {number}: {exc}") from exc
     if skipped:
@@ -173,25 +286,41 @@ def ip_rule_fields(line):
 def set_no_resolve(line, enabled):
     """Apply the source setting without changing other flags or comments."""
     _, marked, end = ip_rule_fields(line)
-    if marked == enabled:
-        return line
-    if enabled:
+    if not marked and enabled:
         return line[:end] + ",no-resolve" + line[end:]
+    if not marked:
+        return line
     kind, value, *flags = line[:end].split(",")
-    remaining = [flag for flag in flags if flag.strip().lower() != "no-resolve"]
+    remaining = []
+    for flag in flags:
+        if flag.strip().lower() == "no-resolve":
+            if not enabled:
+                continue
+            enabled = False  # Keep only the first occurrence, with its original spelling.
+        remaining.append(flag)
     return ",".join([kind, value, *remaining]) + line[end:]
 
 
-def source_rules(text, src, normalize_ws):
+def source_options(src):
     no_resolve = src.get("no_resolve", False)
     if not isinstance(no_resolve, bool):
         raise ValueError("no_resolve must be true or false")
     allowed = src.get("allow_types", [])
-    if not isinstance(allowed, list) or any(t not in RULE_TYPES for t in allowed):
+    if not isinstance(allowed, list) or any(not isinstance(t, str) or t not in RULE_TYPES for t in allowed):
         raise ValueError(f"invalid allow_types: {allowed!r}")
     fmt = src.get("format", "auto")
     if fmt not in ("auto", "list", "conf", "txt"):
         raise ValueError("format must be auto, list, conf or txt")
+    policies = src.get("policies", [])
+    if not isinstance(policies, list) or not all(isinstance(p, str) and p.strip() for p in policies):
+        raise ValueError("policies must be a list of policy names")
+    if policies and fmt in {"txt", "list"}:
+        raise ValueError("policies requires a conf source")
+    return no_resolve, allowed, fmt, policies
+
+
+def source_rules(text, src, normalize_ws):
+    no_resolve, allowed, fmt, policies = source_options(src)
     lines = [s.strip() for s in text.lstrip("\ufeff").splitlines()]
     sectioned = any(SECTION.fullmatch(s) for s in lines)
     if fmt == "auto":
@@ -202,9 +331,6 @@ def source_rules(text, src, normalize_ws):
             fmt = "conf"
         else:
             fmt = "list"
-    policies = src.get("policies", [])
-    if not isinstance(policies, list) or not all(isinstance(p, str) and p for p in policies):
-        raise ValueError("policies must be a list of policy names")
     if fmt == "conf":
         lines = conf_rules(lines, policies, sectioned)
     elif policies:
@@ -212,15 +338,23 @@ def source_rules(text, src, normalize_ws):
     elif fmt == "txt":
         lines = txt_rules(lines)
     rules = []
-    for raw in lines:
+    for number, raw in enumerate(lines, 1):
         if not raw or raw.startswith(("#", "//", ";")):
             continue
-        if fmt == "list" and src.get("trim_inline_comments"):
-            raw = re.sub(r"\s+#.*$", "", raw)
-        line = normalize(raw, normalize_ws) if fmt == "list" else raw
-        kind = rule_type(line)
+        line = raw
+        if fmt == "list":
+            try:
+                line = normalize(raw, normalize_ws)
+                fields, end = split_rule(line)
+                kind = validate_rule(fields)
+                if src.get("trim_inline_comments") and line[end:].startswith("#"):
+                    line = line[:end].rstrip()
+            except ValueError as exc:
+                raise ValueError(f"list line {number}: {exc}") from exc
+        else:
+            kind = line.partition(",")[0]  # conf_rules and txt_rules validate at the original line.
         if not allowed or kind in allowed:
-            if kind in {"IP-CIDR", "IP-CIDR6", "GEOIP", "IP-ASN"}:
+            if kind in IP_TYPES:
                 line = set_no_resolve(line, no_resolve)
             rules.append(line)
     if not rules:
@@ -242,11 +376,8 @@ def custom_rules(cfg, labels, normalize_ws):
                 if not isinstance(item, str) or item.splitlines() != [item]:
                     raise ValueError("expected a single rule string")
                 fields = conf_fields(normalize(item, normalize_ws))
-                if any(flag.lower() not in MATCH_FLAGS for flag in fields[2:]):
-                    raise ValueError("expected a rule without a policy name")
-                line = ",".join(fields)
-                rule_type(line)
-                result[label].append(line)
+                validate_rule(fields)
+                result[label].append(",".join(fields))
             except ValueError as exc:
                 raise ValueError(f"custom_rules.{label}[{index}]: {exc}") from exc
     return result
@@ -256,9 +387,8 @@ def exclude_subnets(rules, exclusions):
     """Subtract regional CIDRs without removing the rest of a covering route."""
     groups = {"IP-CIDR": [], "IP-CIDR6": []}
     for line in exclusions:
-        kind, _, address = line.partition(",")
-        kind = kind.strip()
-        if kind not in groups or "," in address:
+        kind, address, *flags = conf_fields(line)
+        if kind not in groups or flags:
             continue  # Flagged exclusions retain their exact-match semantics.
         network = ip_network(address.strip())
         if network.version != (4 if kind == "IP-CIDR" else 6):
@@ -298,23 +428,17 @@ def deduplicate_rules(rules):
     for line in rules:
         kind = line.partition(",")[0].strip()
         key, preferred = line, False
-        if kind in {"IP-CIDR", "IP-CIDR6"}:
-            address, preferred, _ = ip_rule_fields(line)
-            try:
-                network = ip_network(address)
-            except ValueError:
-                # Preserve exact-text matching for unrecognized upstream values.
-                pass
+        if kind in IP_TYPES:
+            _, value, *params = conf_fields(line)
+            flags = frozenset(p.lower() for p in params)
+            preferred = "no-resolve" in flags
+            other = flags - {"no-resolve"}
+            if kind in {"IP-CIDR", "IP-CIDR6"}:
+                value = ip_network(value)
+                networks.setdefault((kind, other), set()).add(value)
             else:
-                key = (kind, network)
-                networks.setdefault((kind, network.version), set()).add(network)
-        elif kind in {"GEOIP", "IP-ASN"}:
-            value, preferred, _ = ip_rule_fields(line)
-            if kind == "GEOIP":
-                value = value.upper()
-            elif value.isdecimal():
-                value = value.lstrip("0") or "0"
-            key = (kind, value)
+                value = asn_key(value) if kind == "IP-ASN" else value.upper()
+            key = (kind, value, other)
         elif kind in {"DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD"}:
             try:
                 _, value, *flags = conf_fields(line)
@@ -346,47 +470,52 @@ def deduplicate_rules(rules):
                 break
             host = host.partition(".")[2]
 
-    # Network order puts a parent before all its children. Only delete keys
-    # so surviving rules keep their original order, flags and comments.
-    for (kind, _), group in networks.items():
-        parent = None
+    # A no-resolve parent cannot replace a child that may trigger DNS.
+    # Keep the outermost active parent for each mode in network order.
+    for (kind, other), group in networks.items():
+        parents = {}
         for network in sorted(group):
-            if parent is not None and network.subnet_of(parent):
-                del selected[kind, network]
+            key = (kind, network, other)
+            marked = selected[key][1]
+            if any((marked or not parent_marked) and network.subnet_of(parent)
+                   for parent_marked, parent in parents.items()):
+                del selected[key]
             else:
-                parent = network
+                parents[marked] = network
     return [line for line, _ in selected.values()]
 
 
 def merge(root, cfg):
+    check_fields(cfg, "config", {"sources", "custom_rules", "exclude", "options"})
     sources = cfg.get("sources")
     if not isinstance(sources, list) or not sources:
         raise ValueError("sources must be a non-empty list")
     options = cfg.get("options", {})
+    switches = {"normalize_whitespace", "sort", "deduplicate", "delete_orphan_outputs"}
+    check_fields(options, "options", switches | {"exclude_subnets", "max_drop_percent"}, switches)
+    drop_limit(options)
     normalize_ws = options.get("normalize_whitespace", True)
     merged = {}
-    for src in sources:
-        label = src.get("label")
-        if not isinstance(label, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", label):
-            raise ValueError(f"invalid label: {label!r}")
-        if bool(src.get("url")) == bool(src.get("path")):
-            raise ValueError(f"{label}: specify exactly one url or path")
+    source_exclusions = []
+    for i, src in enumerate(sources):
+        label = validate_source(src, i)
+        source_exclusions.append(exclusions(src.get("exclude", []), normalize_ws, f"sources[{i}].exclude"))
         merged.setdefault(label, [])
 
     by_label = cfg.get("exclude", {})
     if not isinstance(by_label, dict) or set(by_label) - merged.keys():
         raise ValueError("exclude must map existing labels to lists of rules")
-    blocked = {k: exclusions(v, normalize_ws) for k, v in by_label.items()}
+    blocked = {k: exclusions(v, normalize_ws, f"exclude.{k}") for k, v in by_label.items()}
     subnet_labels = options.get("exclude_subnets", [])
     if not isinstance(subnet_labels, list) or any(
         not isinstance(label, str) or label not in merged for label in subnet_labels
     ):
         raise ValueError("exclude_subnets must be a list of existing labels")
     custom = custom_rules(cfg, merged.keys(), normalize_ws)
-    for src in sources:
+    for src, local_blocked in zip(sources, source_exclusions):
         label = src["label"]
         origin = src.get("url") or src["path"]
-        excluded = blocked.get(label, set()) | exclusions(src.get("exclude", []), normalize_ws)
+        excluded = blocked.get(label, set()) | local_blocked
         try:
             text = fetch_url(origin) if src.get("url") else (root / origin).read_text(encoding="utf-8")
             rules = source_rules(text, src, normalize_ws)
@@ -412,10 +541,15 @@ def merge(root, cfg):
     return merged
 
 
-def publish(directory, merged, options):
+def drop_limit(options):
     limit = options.get("max_drop_percent", 50)
     if type(limit) not in (int, float) or not 0 <= limit <= 100:
         raise ValueError("max_drop_percent must be between 0 and 100")
+    return limit
+
+
+def publish(directory, merged, options):
+    limit = drop_limit(options)
     changes = {}
     for label, rules in merged.items():
         path = directory / f"{label}.list"
@@ -493,9 +627,7 @@ def update_badges(directory):
 
 
 def main(root=ROOT):
-    cfg = yaml.safe_load((root / "Config/rule-sources.yaml").read_text(encoding="utf-8"))
-    if not isinstance(cfg, dict) or not isinstance(cfg.get("options", {}), dict):
-        raise ValueError("invalid configuration")
+    cfg = yaml.load((root / "Config/rule-sources.yaml").read_text(encoding="utf-8"), Loader=ConfigLoader)
     publish(root / "Rule", merge(root, cfg), cfg.get("options", {}))
     update_badges(root / "Rule")
 

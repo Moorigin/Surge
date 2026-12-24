@@ -29,11 +29,15 @@ RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/United_State
 RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_China.list,DIRECT
 ```
 
+各地区单独生成，不跨地区去重。按 [Surge 的匹配顺序](https://manual.nssurge.com/rules/overview.html)，先命中的规则决定策略。例如，当前美国和中国大陆都包含 `DOMAIN-SUFFIX,snssdk.com`、`USER-AGENT,TikTok*` 和 `PROCESS-NAME,com.zhiliaoapp.musically`。按上面的顺序，同时命中这两个订阅且之前没有其他规则命中时，使用美国策略。需要例外时，可在订阅前添加更具体的规则。
+
 ## 在 rule-sources.yaml 中维护规则
 
 编辑 [Config/rule-sources.yaml](Config/rule-sources.yaml)。[Rule/](Rule/) 下的文件由 GitHub Actions 生成，手动改动可能在下次合并时被覆盖。
 
 以下示例展示配置片段。请在已有的同名字段下增改条目，保留其他地区的配置。YAML 用空格缩进，地区名与订阅文件名去掉 `.list` 后一致，区分大小写。
+
+同一层级的键名必须唯一。多个来源可使用相同的 `label`，每个来源单独写成一个列表项。布尔开关使用不带引号的 `true` 或 `false`。重复键、未知字段、无效类型或引用未声明地区的配置会中止发布。
 
 ### 1. 配置规则来源 `sources`
 
@@ -43,15 +47,16 @@ RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_Chi
 sources:
   - label: "United_States"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/TikTok/TikTok.list"
+    no_resolve: true
     trim_inline_comments: true
 ```
 
 | 字段 | 用法 |
 | --- | --- |
 | `label` | 目标地区，只能使用英文字母、数字、下划线和短横线。新增地区时先在 `sources` 中声明来源。 |
-| `url` / `path` | 二选一。远程文件填 `url`，仓库内文件填相对于仓库根目录的 `path`。 |
+| `url` / `path` | 二选一。远程文件填 HTTP(S) 地址，仓库内文件填相对于仓库根目录的路径，不含 `..`。 |
 | `format` | 默认 `auto`。优先将 `.txt` 识别为网段列表，再根据 `.conf` 后缀或配置段标题识别 Surge 配置，其余按 `list` 解析。可手动指定 `txt`、`conf` 或 `list`。 |
-| `trim_inline_comments` | 设为 `true` 时，去掉 `list` 规则末尾由空白和 `#` 引出的注释。 |
+| `trim_inline_comments` | 设为 `true` 时，去掉 `list` 规则末尾由空白和 `#` 引出的注释。引号内的 `#` 和连续空格会保留。 |
 | `no_resolve` | 按来源设置，适用于 `IP-CIDR`、`IP-CIDR6`、`GEOIP` 和 `IP-ASN`。设为 `true` 时补齐标记，设为 `false` 或省略时移除上游标记。 |
 | `allow_types` | 可选的规则类型列表，例如 `["DOMAIN", "DOMAIN-SUFFIX"]`。留空时保留全部支持的类型。 |
 | `policies` | 仅用于 `conf`。按原策略名筛选，例如 `["Proxy", "🇺🇸LAX"]`。 |
@@ -60,19 +65,19 @@ sources:
 
 #### 按来源设置 `no_resolve`
 
-在来源条目下，将 `no_resolve` 与 `url` 或 `path` 对齐。下面的示例会移除该来源中 CIDR 规则已有的 `no-resolve`。
+在来源条目下，将 `no_resolve` 与 `url` 或 `path` 对齐。当前中国大陆所有来源都设为 `false`，香港、日本、美国所有来源都设为 `true`。下例展示已有的中国大陆来源。
 
 ```yaml
 sources:
   - label: "Mainland_China"
-    url: "https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/ip/china_ip.conf"
+    url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/WeChat/WeChat.list"
     trim_inline_comments: true
     no_resolve: false
 ```
 
 | 来源设置 | 上游有 `no-resolve` | 上游无 `no-resolve` |
 | --- | --- | --- |
-| `true` | 保留，不重复追加 | 追加 |
+| `true` | 保留第一个标记，移除多余标记 | 追加 |
 | `false` 或省略 | 移除 | 保持不带标记 |
 
 例如，开启后，`GEOIP,HK` 会变为 `GEOIP,HK,no-resolve`。关闭或省略时，`IP-ASN,132203,no-resolve` 会变为 `IP-ASN,132203`。其他匹配参数保持不变。域名规则和手写的 `custom_rules` 不受该开关影响。
@@ -83,17 +88,17 @@ sources:
 
 #### 导入 GeoIP 网段列表（`.txt`）
 
-以下两个来源仅作示例，默认未启用。第一项按 URL 后缀自动识别，保留默认行为。第二项显式指定格式并开启 `no_resolve`。仓库内的 `path` 也支持相同写法。
+中国大陆已启用 chnroutes2，按 `.txt` 后缀自动识别。修改下面的已有条目即可。请勿重复添加同一来源，尤其要避免两个版本的 `no_resolve` 设置相反。
 
 ```yaml
 sources:
   - label: "Mainland_China"
-    url: "https://raw.githubusercontent.com/Hackl0us/GeoIP2-CN/release/CN-ip-cidr.txt"
-  - label: "Mainland_China"
-    url: "https://raw.githubusercontent.com/misakaio/chnroutes2/refs/heads/master/chnroutes.txt"
-    format: txt
-    no_resolve: true
+    url: "https://raw.githubusercontent.com/misakaio/chnroutes2/master/chnroutes.txt"
+    no_resolve: false
+    trim_inline_comments: true
 ```
+
+[Hackl0us/GeoIP2-CN](https://raw.githubusercontent.com/Hackl0us/GeoIP2-CN/release/CN-ip-cidr.txt) 也使用这种格式，当前未启用。文件名没有 `.txt` 后缀时，可指定 `format: txt`。
 
 每行写一个带前缀长度的网段。脚本忽略空行、以 `#`、`;`、`//` 开头的注释和用空白隔开的行尾注释，按 IP 版本补全规则类型。
 
@@ -120,6 +125,13 @@ custom_rules:
 
 自定义规则和来源规则一起排序、去重。某地区不需要自定义规则时，可将该地区设为 `[]`。如果只想撤销一条手动添加的规则，删除对应行即可。若上游也提供了这条规则，使用地区级排除可阻止它再次出现。
 
+#### 发布前校验
+
+- `.list`、`custom_rules` 和 `exclude` 只写匹配条件和适用参数。策略名和 `pre-matching` 不能直接写入订阅。导入带策略的配置时使用 `format: conf`。
+- `IP-CIDR` 对应 IPv4，`IP-CIDR6` 对应 IPv6。带前缀的网段必须对齐，单个地址可以省略掩码。裸网段 `.txt` 仍要求前缀长度。
+- `IP-ASN` 接受十进制编号及可选的 `AS` 前缀，编号范围为 1 至 4294967295。`GEOIP` 检查两位英文字母格式。两者也允许 `UNKNOWN`，客户端版本要求见 [Surge IP 规则](https://manual.nssurge.com/rules/ip.html)。
+- 脚本还检查域名标签、端口范围、引号配对和匹配参数。它不验证某个 ASN 是否已分配，也不执行 Surge 的正则表达式引擎。错误日志会指出来源和行号，或 YAML 中的配置位置。
+
 ### 3. 排除规则 `exclude`
 
 **地区级排除**适用于该地区的所有来源和自定义规则。在顶层 `exclude` 下填写地区名。以下示例会从美国列表中排除两条规则，即使它们也出现在 `custom_rules` 中。
@@ -137,16 +149,19 @@ exclude:
 sources:
   - label: "United_States"
     url: "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/TikTok/TikTok.list"
+    no_resolve: true
     trim_inline_comments: true
     exclude:
-      - "DOMAIN-SUFFIX,tiktok.com"
+      - "DOMAIN-SUFFIX,capcut.com"
 ```
 
 排除在去重前执行，默认按规整空白后的**整条规则精确匹配**，区分大小写，`*` 不会展开。例如，排除 `DOMAIN-SUFFIX,example.com` 不会移除 `DOMAIN,api.example.com`。
 
+排除一行只会删除这条规则。其他规则仍可能匹配同一请求，例如排除 `DOMAIN-SUFFIX,tiktok.com` 后，`DOMAIN-KEYWORD,tiktok` 依然有效。如果希望单个域名始终使用指定策略，可把例外规则写在 Surge 的 `RULE-SET` 之前。
+
 **按地址范围排除**已在中国大陆、香港、日本和美国启用。各地区独立处理 `exclude` 中的网段，互不影响。地区级排除项中不带附加参数的 `IP-CIDR` 和 `IP-CIDR6` 按地址范围生效。若上游或自定义规则覆盖更大的网段，脚本会拆分该网段，保留排除范围之外的地址及原有参数。带参数的排除项和来源级排除仍按完整规则匹配。
 
-中国移动香港的排除项取自 IPinfo 公开页面 [AS9231](https://ipinfo.io/AS9231) 和 [AS137872](https://ipinfo.io/AS137872) 的网段表。工作流使用 YAML 中的清单，页面变更时需同步更新清单。
+中国移动香港的排除项按 [AS9231](https://ipinfo.io/AS9231) 和 [AS137872](https://ipinfo.io/AS137872) 分组。AS137872 另补入了 [HE](https://bgp.he.net/AS137872#_prefixes) 和 [bgp.tools](https://bgp.tools/as/137872#prefixes) 均列出的 `223.122.17.0/24` 和 `223.122.25.0/24`。工作流只使用 YAML 清单，路由变化时需重新核对。
 
 ### 4. 调整合并与发布选项 `options`
 
@@ -156,10 +171,10 @@ sources:
 | `deduplicate` | `true` | 仅在同一地区内去重，并剔除被覆盖的域名规则和 IPv4、IPv6 子网。设为 `false` 时关闭上述处理。 |
 | `exclude_subnets` | `[Mainland_China, Hong_Kong, Japan, United_States]` | 指定启用地区级网段排除的地区。省略或设为 `[]` 时只做精确匹配。 |
 | `normalize_whitespace` | `true` | 合并连续空白，去掉首尾空白。 |
-| `max_drop_percent` | `50` | 单个地区规则数比已发布版本减少超过 50% 时，停止整批发布。恰好减少 50% 可以发布，清空始终被拦截。 |
+| `max_drop_percent` | `80` | 单个地区总数降幅超过 80% 时停止整批发布。恰好 80% 可以发布，清空始终拦截。省略该字段时脚本默认 50%。 |
 | `delete_orphan_outputs` | `false` | 从配置移除某地区后，保留原来的订阅文件。 |
 
-排除和网段拆分完成后，每个地区独立去重。同一类型内，`IP-CIDR` 和 `IP-CIDR6` 按网络地址及前缀长度去重，`GEOIP` 按国家或地区代码去重（忽略大小写），`IP-ASN` 按 ASN 编号去重（忽略前导零）。这四类规则的匹配值相同时，优先保留带 `no-resolve` 的版本。其他类型按完整规则去重。
+排除和网段拆分完成后，每个地区独立去重。`IP-CIDR` 和 `IP-CIDR6` 按网络地址及前缀长度比较，`GEOIP` 忽略大小写，`IP-ASN` 忽略 `AS` 前缀的大小写和编号前导零。`AS006949` 与 `6949` 视为同一 ASN。`UNKNOWN` 在同类型内忽略大小写。匹配值和其他参数相同时优先保留带 `no-resolve` 的版本，其他参数不同的规则分别保留。其他类型先按完整规则去重。
 
 同一地区内，脚本会剔除被以下规则覆盖的 `DOMAIN` 和 `DOMAIN-SUFFIX`，比较时忽略大小写。
 
@@ -168,7 +183,7 @@ sources:
 
 被排除的后缀和关键词不参与覆盖判断。若待剔除的规则带有覆盖它的规则所缺少的匹配参数（如 `extended-matching`），则保留该规则。此处理不会剔除 `DOMAIN-KEYWORD`、`DOMAIN-WILDCARD` 或其他地区的规则。
 
-IPv4 和 IPv6 网段分别检查。例如，同一地区已有 `IP-CIDR,192.0.2.0/24` 时，会剔除 `IP-CIDR,192.0.2.128/25,no-resolve`。大网段保留原有参数，不继承小网段的标记。相邻网段不会自动合并，其他地区的相同子网也不受影响。
+IPv4 和 IPv6 网段分别检查。例如，同一地区已有 `IP-CIDR,192.0.2.0/24` 时，会剔除 `IP-CIDR,192.0.2.128/25,no-resolve`。反过来，若大网段带 `no-resolve` 而小网段不带，会保留小网段，使它仍能触发 DNS 查询。其他匹配参数不同时也分别保留。相邻网段不会自动合并。
 
 例如，同一地区同时出现 `GEOIP,HK` 和 `GEOIP,HK,no-resolve` 时，无论顺序如何，只保留后者。其他地区的 `GEOIP,HK` 不受影响。`IP-ASN,64500` 和 `IP-ASN,64500,no-resolve` 也遵循相同规则。优先级相同时保留最先出现的规则。
 
@@ -188,6 +203,8 @@ IPv4 和 IPv6 网段分别检查。例如，同一地区已有 `IP-CIDR,192.0.2.
 
 1. 工作流使用 Python 3.11 和 PyYAML，先运行**单元测试**，再读取各来源。遇到网络错误时，首次请求失败后最多重试 3 次。
 2. 脚本按地区**合并和校验**规则，应用排除、去重和排序。任一来源下载失败、没有可用规则，或任一地区触发防误删保护时，工作流会停止发布，保留上一版订阅。
-3. 全部校验通过后，只有 `Rule/` 内容发生变化才会**自动提交并推送**。上述订阅链接指向 `main` 分支，更新后无需更换地址。
+3. 全部校验通过后，只有 `Rule/` 内容发生变化才会**自动提交并推送**。成功后上传本次订阅文件，测试、合并或推送失败时跳过上传。订阅链接指向 `main` 分支，更新后无需更换地址。
+
+同一分支的工作流串行执行，正在运行的任务会继续完成。队列只保留最新的待运行任务，轮到它时检出该分支的最新版本，包含上一轮发布结果。不同分支互不阻塞。
 
 排查失败时，打开对应运行的 `build` 日志。查看 **Test rule merging** 判断测试是否通过，再到 **Merge Rules** 搜索 `[ERROR]`，定位失败的来源或触发保护的地区。主动删除或排除的规则也计入降幅。

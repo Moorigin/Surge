@@ -72,7 +72,7 @@ class MergeTests(unittest.TestCase):
     def test_same_network_prefers_no_resolve_in_either_order(self):
         for plain, marked in (
             ("IP-CIDR,192.0.2.0/24", "IP-CIDR,192.0.2.0/24,no-resolve"),
-            ("IP-CIDR6,2001:0db8::/32", "IP-CIDR6,2001:db8::/32, NO-RESOLVE ,extended-matching"),
+            ("IP-CIDR6,2001:0db8::/32,extended-matching", "IP-CIDR6,2001:db8::/32, NO-RESOLVE ,extended-matching"),
         ):
             for first, last in ((plain, marked), (marked, plain)):
                 with self.subTest(first=first, last=last):
@@ -152,8 +152,8 @@ class MergeTests(unittest.TestCase):
         for parent, children in (
             ("IP-CIDR,192.0.2.0/24", ["IP-CIDR,192.0.2.0/25", "IP-CIDR,192.0.2.128/26",
                                      "IP-CIDR,192.0.2.191/32,no-resolve"]),
-            ("IP-CIDR6,2001:db8::/32,no-resolve # keep", ["IP-CIDR6,2001:db8::/48",
-                                                         "IP-CIDR6,2001:db8:ffff::1/128"]),
+            ("IP-CIDR6,2001:db8::/32,no-resolve # keep", ["IP-CIDR6,2001:db8::/48,no-resolve",
+                                                         "IP-CIDR6,2001:db8:ffff::1/128,no-resolve"]),
         ):
             for lines in ([parent] + children, children + [parent]):
                 with self.subTest(lines=lines):
@@ -165,7 +165,7 @@ class MergeTests(unittest.TestCase):
         rules = ["IP-CIDR,10.1.2.3/32", self.rules[0], parent, "GEOIP,HK",
                  "IP-CIDR,172.16.0.0/12", marked, "IP-CIDR,172.31.255.255/32"]
         self.assertEqual(merger.deduplicate_rules(rules),
-                         [self.rules[0], marked, "GEOIP,HK", "IP-CIDR,172.16.0.0/12"])
+                         [rules[0], self.rules[0], marked, "GEOIP,HK", "IP-CIDR,172.16.0.0/12"])
 
     def test_pruning_is_per_region_after_subtraction_and_can_be_disabled(self):
         children = ["IP-CIDR,192.0.2.32/27", "IP-CIDR6,2001:db8:1234::/48"]
@@ -185,13 +185,38 @@ class MergeTests(unittest.TestCase):
 
     def test_geoip_and_asn_prefer_no_resolve_in_either_order(self):
         for plain, marked in (
-            ("GEOIP,hk # no-resolve", "GEOIP,HK, NO-RESOLVE ,extended-matching"),
+            ("GEOIP,hk,extended-matching # no-resolve", "GEOIP,HK, NO-RESOLVE ,extended-matching"),
             ("IP-ASN,064500", "IP-ASN,64500,no-resolve // keep"),
         ):
             for first, last in ((plain, marked), (marked, plain)):
                 with self.subTest(first=first, last=last):
                     rules = [first, self.rules[0], last, marked]
                     self.assertEqual(merger.deduplicate_rules(rules), [marked, self.rules[0]])
+
+    def test_asn_aliases_and_unknown_keep_the_winning_line(self):
+        for first, marked in [
+            ("IP-ASN,as0006949", "IP-ASN,6949,no-resolve // keep"),
+            ("IP-ASN,6949", "IP-ASN,AS006949,NO-RESOLVE"),
+            ("IP-ASN,unknown", "IP-ASN,UNKNOWN,no-resolve"),
+            ("GEOIP,UNKNOWN", "GEOIP,unknown,no-resolve"),
+        ]:
+            for pair in ([first, marked], [marked, first]):
+                self.assertEqual(merger.deduplicate_rules(pair), [marked])
+
+    def test_ip_dedup_keeps_other_match_parameters_separate(self):
+        rules = ["IP-ASN,AS6949,extended-matching", "IP-ASN,6949,no-resolve",
+                 "GEOIP,HK,extended-matching", "GEOIP,hk,no-resolve",
+                 "IP-CIDR,192.0.2.0/24", "IP-CIDR,192.0.2.0/25,extended-matching"]
+        self.assertEqual(merger.deduplicate_rules(rules), rules)
+
+    def test_no_resolve_parent_retains_dns_children_in_both_families(self):
+        keep = ["IP-CIDR,10.0.0.0/8,no-resolve", "IP-CIDR,10.1.0.0/16",
+                "IP-CIDR,10.2.0.0/16", "IP-CIDR6,2001:db8::/32,no-resolve",
+                "IP-CIDR6,2001:db8:1::/48"]
+        redundant = ["IP-CIDR,10.1.1.0/24", "IP-CIDR,10.3.0.0/16,no-resolve",
+                     "IP-CIDR6,2001:db8:1::/64", "IP-CIDR6,2001:db8:2::/48,no-resolve"]
+        for lines in (keep + redundant, redundant + keep):
+            self.assertEqual(merger.deduplicate_rules(lines), keep)
 
     def test_geoip_and_asn_dedup_is_regional_and_after_exclusions(self):
         plain = ["GEOIP,HK", "IP-ASN,64500"]
@@ -340,6 +365,64 @@ class MergeTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "custom_rules"):
                     self.build()
                 self.assertEqual(self.a.read_bytes(), before)
+
+    def test_duplicate_yaml_keys_rejected_at_all_levels(self):
+        before = self.a.read_bytes()
+        path = self.root / "Config/rule-sources.yaml"
+        for text in ("sources: []\nsources: []", "exclude:\n  A: []\n  A: []",
+                     "sources:\n  - {label: A, path: a, path: b}"):
+            path.write_text(text)
+            with self.assertRaisesRegex(ValueError, r"YAML line .*duplicate key"):
+                merger.main(self.root)
+            self.assertEqual(self.a.read_bytes(), before)
+
+    def test_invalid_yaml_settings_rejected_before_download(self):
+        valid = {"label": "A", "url": "https://example.org/input.list"}
+        for bad in [{"sorces": []}, {"options": {"sort": "false"}},
+                    {"options": {"max_drop_percent": 101}}, {"options": {"dedup": True}},
+                    {"sources": [valid, None]}, {"sources": [dict(valid, no_resovle=True)]},
+                    {"sources": [dict(valid, trim_inline_comments=1)]},
+                    {"sources": [dict(valid, url="ftp://example.org/list")]},
+                    {"sources": [dict(valid, allow_types=[{}])]},
+                    {"sources": [dict(valid, path="other.list")]},
+                    {"sources": [valid, {"label": "A", "path": "../outside.list"}]},
+                    {"exclude": {"A": ["IP-CIDR,192.0.2.0/99,no-resolve"]}},
+                    {"sources": [valid, dict(valid, exclude=["IP-ASN,ASbad"])]}]:
+            self.cfg = {"sources": [valid], **bad}
+            with self.subTest(bad=bad), patch.object(merger, "fetch_url") as fetch:
+                with self.assertRaises(ValueError):
+                    self.build()
+                fetch.assert_not_called()
+
+    def test_malformed_rules_stop_publication_even_without_subnet_exclusions(self):
+        before = self.a.read_bytes()
+        for line in ["IP-CIDR,192.0.2.0/99", "IP-CIDR,192.0.2.1/24", "IP-CIDR,2001:db8::/32",
+                     "IP-CIDR6,192.0.2.0/24", "IP-ASN,bad", "IP-ASN,AS4294967296", "IP-ASN,0",
+                     "GEOIP,foo", "DOMAIN,host.example,DIRECT", "DOMAIN,a.example,pre-matching",
+                     "DOMAIN,a.example,no-resolve", "DOMAIN-SUFFIX,foo..bar", "DEST-PORT,70000"]:
+            with self.subTest(line=line):
+                self.source.write_text("# first\nDOMAIN,ok.example\n" + line)
+                with self.assertRaisesRegex(ValueError, r"A .*input.list.*list line 3"):
+                    self.build()
+                self.source.write_text("\n".join(self.rules))
+                self.cfg["custom_rules"] = {"A": [line]}
+                with self.assertRaisesRegex(ValueError, r"custom_rules.A\[0\]"):
+                    self.build()
+                del self.cfg["custom_rules"]
+                self.assertEqual(self.a.read_bytes(), before)
+
+    def test_conf_checks_original_line_after_removing_policy(self):
+        with self.assertRaisesRegex(ValueError, "conf line 3"):
+            merger.source_rules("[Rule]\n# note\nIP-ASN,invalid,Proxy", {"format": "conf"}, True)
+        rules = ["IP-CIDR,192.0.2.3", "IP-CIDR6,2001:db8::2", "IP-ASN,AS6949",
+                 "GEOIP,unknown", "IP-ASN,UNKNOWN", "DEST-PORT,80-81", "SRC-PORT,>=50000"]
+        self.assertEqual(merger.source_rules("\n".join(rules), {"format": "conf"}, True), rules)
+
+    def test_list_preserves_quoted_regex_and_removes_repeated_flags(self):
+        regex = 'URL-REGEX,"https://host.example/a{1,3}  # x"'
+        text = regex + " # note\nIP-ASN,AS6949,NO-RESOLVE,no-resolve // keep"
+        src = {"trim_inline_comments": True, "no_resolve": True}
+        self.assertEqual(merger.source_rules(text, src, True), [regex, "IP-ASN,AS6949,NO-RESOLVE // keep"])
 
     def test_default_allows_half_drop_but_blocks_more(self):
         self.cfg["custom_rules"] = {"A": ["DOMAIN,extra.example"]}
@@ -635,7 +718,9 @@ DOMAIN,wrong.example,Proxy
     def test_format_override_and_invalid_options(self):
         text = "DOMAIN,host.example,Proxy"
         src = {"path": "file.conf", "format": "list"}
-        self.assertEqual(merger.source_rules(text, src, True), [text])
+        with self.assertRaisesRegex(ValueError, "unexpected policy"):
+            merger.source_rules(text, src, True)
+        self.assertEqual(merger.source_rules("DOMAIN,host.example", src, True), ["DOMAIN,host.example"])
         for cfg in ({"format": "unknown"}, {"format": "conf", "policies": "Proxy"},
                     {"format": "conf", "policies": ["DIRECT"]}, {"policies": ["Proxy"]}):
             with self.subTest(cfg=cfg), self.assertRaises(ValueError):
