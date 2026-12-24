@@ -1,7 +1,7 @@
 # label: Mainland_China
 # count: 8263
 # build: merge_rules.py
-# generated: 2026-12-24T07:47:10.664929Z
+# generated: 2026-12-24T09:48:08.266045Z
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc31.ourdvsss.com
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc3s.ourdvsss.com
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc3z.ourdvsss.com
@@ -4145,7 +4145,7 @@ DOMAIN-SUFFIX,zuoyebang.cc
 DOMAIN-SUFFIX,zuoyebang.com
 DOMAIN-SUFFIX,zybang.com
 DOMAIN-WILDCARD,qhimgs?.com
-IP-ASN,132203,no-resolve
+IP-ASN,132203
 IP-CIDR,1.1.8.0/24
 IP-CIDR,1.116.0.0/15
 IP-CIDR,1.119.0.0/17
