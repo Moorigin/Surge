@@ -1,7 +1,7 @@
 # label: Mainland_China
-# count: 8012
+# count: 8008
 # build: merge_rules.py
-# generated: 2026-12-24T10:00:43.774269Z
+# generated: 2026-12-24T10:05:45.520153Z
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc31.ourdvsss.com
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc3s.ourdvsss.com
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc3z.ourdvsss.com
@@ -74,7 +74,6 @@ DOMAIN,gstore.val.manlaxy.com
 DOMAIN,i.dell.com
 DOMAIN,icons.axm-usercontent-apple.com
 DOMAIN,kms.03k.org
-DOMAIN,lookup-api.apple.com.edgekey.net
 DOMAIN,lv.queniujq.cn
 DOMAIN,media.cdn.queniuqe.com
 DOMAIN,ocsp.globalsign.com
@@ -2216,7 +2215,6 @@ DOMAIN-SUFFIX,gorouter.info
 DOMAIN-SUFFIX,goselling.com
 DOMAIN-SUFFIX,gotokeep.com
 DOMAIN-SUFFIX,gov.cn
-DOMAIN-SUFFIX,gsp4-cn.ls.apple.com.edgekey.net
 DOMAIN-SUFFIX,gtimg.cn
 DOMAIN-SUFFIX,gtimg.com
 DOMAIN-SUFFIX,guancha.cn
@@ -3537,7 +3535,6 @@ DOMAIN-SUFFIX,steamchina.com
 DOMAIN-SUFFIX,steamcontent.com
 DOMAIN-SUFFIX,steamserver.net
 DOMAIN-SUFFIX,steamusercontent.com
-DOMAIN-SUFFIX,store.apple.com.edgekey.net
 DOMAIN-SUFFIX,straightouttasomewhere.com
 DOMAIN-SUFFIX,studiobeatsbydrdre.com
 DOMAIN-SUFFIX,submusic.cn
@@ -3799,7 +3796,6 @@ DOMAIN-SUFFIX,wuyou189.cn
 DOMAIN-SUFFIX,wuyou189.com
 DOMAIN-SUFFIX,wwapple.net
 DOMAIN-SUFFIX,www-sms-apple.com
-DOMAIN-SUFFIX,www.apple.com.edgekey.net
 DOMAIN-SUFFIX,wwwapple.com
 DOMAIN-SUFFIX,wwwapple.net
 DOMAIN-SUFFIX,wwwapplemusic.com
