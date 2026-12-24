@@ -289,9 +289,11 @@ def exclude_subnets(rules, exclusions):
 
 
 def deduplicate_rules(rules):
-    """Resolve equal matches, then drop covered CIDRs within this region."""
+    """Resolve equal matches, then drop covered domains and CIDRs in this region."""
     selected = {}
     networks = {}
+    domains = {}
+    suffixes = {}
     for line in rules:
         kind = line.partition(",")[0].strip()
         key, preferred = line, False
@@ -312,8 +314,29 @@ def deduplicate_rules(rules):
             elif value.isdecimal():
                 value = value.lstrip("0") or "0"
             key = (kind, value)
+        elif kind in {"DOMAIN", "DOMAIN-SUFFIX"}:
+            try:
+                _, host, *flags = conf_fields(line)
+            except ValueError:
+                pass  # Keep unrecognized upstream lines for exact-text deduplication.
+            else:
+                host = host.lower().removesuffix(".")
+                if re.fullmatch(r"[\w-]+(?:\.[\w-]+)*", host):
+                    flags = frozenset(flag.lower() for flag in flags)
+                    if kind == "DOMAIN-SUFFIX":
+                        suffixes.setdefault(host, set()).add(flags)
+                        host = host.partition(".")[2]  # A suffix cannot cover itself.
+                    domains[line] = (host, flags)
         if key not in selected or (preferred and not selected[key][1]):
             selected[key] = (line, preferred)
+
+    # Check complete labels after collecting all sources, in either input order.
+    for line, (host, flags) in domains.items():
+        while host:
+            if any(flags <= parent_flags for parent_flags in suffixes.get(host, ())):
+                del selected[line]
+                break
+            host = host.partition(".")[2]
 
     # Network order puts a parent before all its children. Only delete keys
     # so surviving rules keep their original order, flags and comments.

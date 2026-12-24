@@ -86,6 +86,44 @@ class MergeTests(unittest.TestCase):
                 "DOMAIN,example.com", "DOMAIN,example.com,extended-matching"]
         self.assertEqual(merger.deduplicate_rules(keep + keep), keep)
 
+    def test_domain_suffix_covers_apex_and_nested_domains_in_either_order(self):
+        parent = "DOMAIN-SUFFIX, Example.COM # keep"
+        children = ["DOMAIN,example.com", "DOMAIN,api.EXAMPLE.com.",
+                    "DOMAIN-SUFFIX,shop.example.com", "DOMAIN-SUFFIX,img.shop.example.com",
+                    "DOMAIN,a.b.c.example.com // child"]
+        for lines in ([parent] + children, children + [parent]):
+            with self.subTest(lines=lines):
+                self.assertEqual(merger.deduplicate_rules(lines), [parent])
+
+    def test_domain_coverage_respects_labels_types_and_matching_flags(self):
+        keep = ["DOMAIN-SUFFIX,example.com", "DOMAIN,notexample.com",
+                "DOMAIN-SUFFIX,otherexample.com", "DOMAIN,example.com.org",
+                "DOMAIN-KEYWORD,example.com", "DOMAIN-WILDCARD,*.example.com",
+                "DOMAIN,other.org", "DOMAIN,api.other.org",
+                "DOMAIN,api.example.com,extended-matching",
+                "DOMAIN-SUFFIX,shop.example.com,extended-matching"]
+        child = "DOMAIN,img.shop.example.com,extended-matching"
+        self.assertEqual(merger.deduplicate_rules([child] + keep + keep), keep)
+        self.assertEqual(merger.deduplicate_rules(["DOMAIN,a.test", "DOMAIN-SUFFIX,test"]),
+                         ["DOMAIN-SUFFIX,test"])
+
+    def test_domain_coverage_is_regional_after_exclusions_and_optional(self):
+        parent = "DOMAIN-SUFFIX,example.com"
+        children = ["DOMAIN,api.example.com", "DOMAIN-SUFFIX,shop.example.com"]
+        self.source.write_text("\n".join(self.rules + children))
+        self.cfg["sources"].append({"label": "B", "path": "input.list"})
+        self.cfg["custom_rules"] = {"A": [parent]}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + [parent])
+        self.assertEqual((self.out / "B.list").read_text().splitlines()[4:], self.rules + children)
+        self.cfg["exclude"] = {"A": [parent]}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + children)
+        del self.cfg["exclude"]
+        self.cfg["options"] = {"deduplicate": False}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + children + [parent])
+
     def test_prune_nested_cidrs_in_either_order_without_promoting_flags(self):
         for parent, children in (
             ("IP-CIDR,192.0.2.0/24", ["IP-CIDR,192.0.2.0/25", "IP-CIDR,192.0.2.128/26",
@@ -229,7 +267,7 @@ class MergeTests(unittest.TestCase):
         self.source.write_text("DOMAIN-SUFFIX,example.com\nDOMAIN,sub.example.com\n"
                                "DOMAIN-WILDCARD,*.example.com\n")
         self.cfg["exclude"] = {"A": ["DOMAIN-WILDCARD,*.example.com"]}
-        self.cfg["options"] = {"max_drop_percent": 100}
+        self.cfg["options"] = {"max_drop_percent": 100, "deduplicate": False}
         self.build()
         self.assertEqual(self.a.read_text().splitlines()[4:],
                          ["DOMAIN-SUFFIX,example.com", "DOMAIN,sub.example.com"])
