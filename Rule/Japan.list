@@ -1,7 +1,7 @@
 # label: Japan
-# count: 38
+# count: 41
 # build: merge_rules.py
-# generated: 2026-12-24T07:15:53.252291Z
+# generated: 2026-12-25T11:45:39.656414Z
 DOMAIN-SUFFIX,akabeesoft2.com
 DOMAIN-SUFFIX,akabeesoft3.com
 DOMAIN-SUFFIX,akatsukiworks.com
@@ -27,6 +27,8 @@ DOMAIN-SUFFIX,doublemedia.co.kr
 DOMAIN-SUFFIX,eisys.co.jp
 DOMAIN-SUFFIX,hibiki-site.com
 DOMAIN-SUFFIX,live-video.net
+DOMAIN-SUFFIX,melonbooks.co.jp
+DOMAIN-SUFFIX,melonbooks.info
 DOMAIN-SUFFIX,minori.ph
 DOMAIN-SUFFIX,navismithapis-cdn.com
 DOMAIN-SUFFIX,neolive.kr
@@ -38,5 +40,6 @@ DOMAIN-SUFFIX,vivion.jp
 DOMAIN-SUFFIX,vivionblue.com
 DOMAIN-SUFFIX,vivionid.com
 DOMAIN-SUFFIX,wheel-soft.com
+DOMAIN-WILDCARD,*melonbooks*.akamaized.net
 IP-CIDR,125.6.189.7/32,no-resolve
 IP-CIDR,203.104.209.7/32,no-resolve
