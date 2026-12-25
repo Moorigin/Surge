@@ -1,8 +1,7 @@
 # label: United_States
-# count: 51
+# count: 56
 # build: merge_rules.py
-# generated: 2026-12-24T10:05:45.520777Z
-DOMAIN,lf16-effectcdn.byteeffecttos-g.com
+# generated: 2026-12-25T13:00:19.526203Z
 DOMAIN,lf16-pkgcdn.pitaya-clientai.com
 DOMAIN,trae-api-sg.mchost.guru
 DOMAIN-KEYWORD,musical.ly
@@ -12,6 +11,7 @@ DOMAIN-SUFFIX,ai.google.dev
 DOMAIN-SUFFIX,ai.studio
 DOMAIN-SUFFIX,anthropic.com
 DOMAIN-SUFFIX,bytedapm.com
+DOMAIN-SUFFIX,byteeffecttos-g.com
 DOMAIN-SUFFIX,bytegecko-i18n.com
 DOMAIN-SUFFIX,byteintlapi.com
 DOMAIN-SUFFIX,byteoversea.com
@@ -34,11 +34,15 @@ DOMAIN-SUFFIX,oaistatic.com
 DOMAIN-SUFFIX,oaiusercontent.com
 DOMAIN-SUFFIX,openai.com
 DOMAIN-SUFFIX,sgpstatp.com
+DOMAIN-SUFFIX,sgsnssdk.com
 DOMAIN-SUFFIX,snssdk.com
 DOMAIN-SUFFIX,sora.com
 DOMAIN-SUFFIX,tik-tokapi.com
 DOMAIN-SUFFIX,trae.ai
+DOMAIN-SUFFIX,ttcdn-us.com
+DOMAIN-SUFFIX,ttlivecdn.com
 DOMAIN-SUFFIX,ttwebview.com
+DOMAIN-SUFFIX,ttwstatic.com
 DOMAIN-SUFFIX,turn.livekit.cloud
 DOMAIN-WILDCARD,*aistudio*.google.com
 DOMAIN-WILDCARD,*alkalicore-pa.clients*.google.com
@@ -47,6 +51,7 @@ DOMAIN-WILDCARD,*chatgpt*.livekit.cloud
 DOMAIN-WILDCARD,*claude*client.com
 DOMAIN-WILDCARD,*claude*content.com
 DOMAIN-WILDCARD,*generativelanguage*.googleapis.com
+DOMAIN-WILDCARD,*tiktok*.akamaized.net
 IP-CIDR,160.79.104.0/21,no-resolve
 IP-CIDR6,2607:6bc0::/48,no-resolve
 PROCESS-NAME,/Applications/ChatGPT.app/
