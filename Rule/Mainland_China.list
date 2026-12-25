@@ -1,7 +1,7 @@
 # label: Mainland_China
-# count: 8017
+# count: 8015
 # build: merge_rules.py
-# generated: 2026-12-25T11:45:39.655908Z
+# generated: 2026-12-25T13:25:21.508033Z
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc31.ourdvsss.com
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc3s.ourdvsss.com
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc3z.ourdvsss.com
@@ -7973,7 +7973,6 @@ PROCESS-NAME,com.bilibili.app.in
 PROCESS-NAME,com.bilibili.comic
 PROCESS-NAME,com.bilibili.comic.intl
 PROCESS-NAME,com.taobao.taobao
-PROCESS-NAME,com.zhiliaoapp.musically
 PROCESS-NAME,findmydevice-user-agent
 PROCESS-NAME,fmfd
 PROCESS-NAME,mapspushd
@@ -8003,7 +8002,6 @@ USER-AGENT,Music*
 USER-AGENT,QQ%E9%9F%B3%E4%B9%90
 USER-AGENT,TencentMidasConnect*
 USER-AGENT,TeslaMap
-USER-AGENT,TikTok*
 USER-AGENT,Wallet*
 USER-AGENT,WeChat*
 USER-AGENT,bili*
