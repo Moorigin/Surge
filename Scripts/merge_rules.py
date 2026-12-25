@@ -7,6 +7,7 @@ import sys
 import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from fnmatch import fnmatchcase
 from html import escape
 from http.client import HTTPException
 from ipaddress import collapse_addresses, ip_network
@@ -473,12 +474,14 @@ def deduplicate_rules(rules):
             selected[key] = (line, preferred)
 
     # Keywords match anywhere in the full name. Suffixes match complete labels.
-    for line, (kind, host, flags) in domains.items():
-        parts = wildcard_literals(host) if kind == "DOMAIN-WILDCARD" else (host,)
+    wildcards = set()
+    for line, (kind, value, flags) in domains.items():
+        parts = wildcard_literals(value) if kind == "DOMAIN-WILDCARD" else (value,)
         if any(word in part and flags <= word_flags
                for part in parts for word, word_flags in keywords):
             del selected[line]
             continue
+        host = value
         if kind == "DOMAIN-WILDCARD":
             if not parts:
                 continue  # Cannot prove coverage for an ambiguous pattern.
@@ -492,6 +495,24 @@ def deduplicate_rules(rules):
                 del selected[line]
                 break
             host = host.partition(".")[2]
+        if kind == "DOMAIN-WILDCARD" and line in selected and "[^" not in value:
+            # Use surviving patterns only. A leading ^ in a class is ambiguous
+            # across glob dialects, so don't use such patterns to discard rules.
+            wildcards.add((value, flags))
+
+    for line, (kind, host, flags) in domains.items():
+        if line not in selected or kind == "DOMAIN-WILDCARD":
+            continue
+        for pattern, pattern_flags in wildcards:
+            if not flags <= pattern_flags:
+                continue
+            # A suffix includes the apex AND arbitrary subdomains. After any
+            # leading single-character wildcards, '*' can absorb any extra prefix.
+            if kind == "DOMAIN-SUFFIX" and not pattern.lstrip("?").startswith("*"):
+                continue
+            if fnmatchcase(host, pattern):
+                del selected[line]
+                break
 
     # A no-resolve parent cannot replace a child that may trigger DNS.
     # Keep the outermost active parent for each mode in network order.
