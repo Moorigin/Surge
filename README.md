@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | 中国大陆 | 国内服务、国内CDN、chnroutes2国内IP段 | [Mainland_China.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_China.list) |
 | 香港 | Supercell、Charles Schwab、Longbridge | [Hong_Kong.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Hong_Kong.list) |
-| 日本 | DLsite、DMM | [Japan.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Japan.list) |
+| 日本 | DLsite、DMM、Melonbooks | [Japan.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Japan.list) |
 | 美国 | Anthropic、Google AI Studio、OpenAI | [United_States.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/United_States.list) |
 
 复制所需的 `RULE-SET` 行到 Surge 配置的 `[Rule]` 段，放在 `FINAL` 之前。将 `🇭🇰HKG`、`🇯🇵JPN`、`🇺🇸LAX` 换成你已有的策略组名。示例中中国大陆使用直连。
