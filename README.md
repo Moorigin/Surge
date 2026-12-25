@@ -180,13 +180,14 @@ sources:
 
 - `DOMAIN-SUFFIX,example.com` 按完整域名层级匹配，忽略域名末尾的点。它覆盖 `DOMAIN,example.com`、`DOMAIN,api.example.com` 和 `DOMAIN-SUFFIX,shop.example.com`，不会覆盖 `DOMAIN,notexample.com`。
 - `DOMAIN-KEYWORD,tiktok` 匹配域名中任意位置的连续文本。它覆盖 `DOMAIN,p16-tiktokcdn-com.example` 和 `DOMAIN-SUFFIX,tiktokcdn.com`。关键词中的点按字面匹配，包括末尾的点。
+- 同地区的 `DOMAIN-KEYWORD` 之间也按字面子串判断覆盖。例如，`tiktok` 覆盖 `tiktokcdn` 和 `api.tiktok`，但不覆盖 `tik-tok`。关键词中的 `*` 和 `?` 按普通字符处理。关键词和匹配参数等价时保留最先出现的原始规则。
 - `DOMAIN-WILDCARD` 的所有匹配结果都落在同地区的某条后缀规则内时，会剔除该通配符规则。例如，`DOMAIN-SUFFIX,example.com` 覆盖 `*.example.com` 和 `cdn-?.eu.example.com`。`*example.com` 还可能匹配 `notexample.com`，因此保留。
 - 通配符规则的固定片段完整包含同地区的关键词时也会剔除。例如，`DOMAIN-KEYWORD,tiktok` 覆盖 `DOMAIN-WILDCARD,*tiktok*.akamaized.net`。而 `tik*tok.example`、`tik?tok.example` 和 `tik[tx]ok.example` 都可能匹配不含 `tiktok` 的域名，因此保留。
 - 同地区的 `DOMAIN-WILDCARD` 之间也会检查完整覆盖。例如，`cdn-*.example.com` 覆盖 `cdn-?.example.com` 和 `cdn-[a-c].example.com`。`api*.example.com` 与 `*cdn.example.com` 仅部分重叠，两条均保留。范围及参数等价时保留最先出现的原始规则。遇到有歧义或过于复杂、无法确认覆盖的模式时，保留原规则。
 - 保留下来的 `DOMAIN-WILDCARD` 可以剔除匹配的 `DOMAIN`。例如，`*tiktok*.akamaized.net` 覆盖 `p16-tiktokcdn-com.akamaized.net`。
 - 通配符必须同时匹配域名本身和所有子域名，才能剔除对应的 `DOMAIN-SUFFIX`。例如，`*.example.com` 覆盖 `DOMAIN-SUFFIX,shop.example.com`，但不匹配 `example.com` 本身。若与 `DOMAIN-SUFFIX,example.com` 同时出现且参数相同，则保留后缀规则。
 
-被排除的规则不参与覆盖判断。若待剔除的规则带有覆盖它的规则所缺少的匹配参数（如 `extended-matching`），则保留该规则。去重只影响当前地区的合并结果，保留 `DOMAIN-KEYWORD` 和 YAML 中的自定义规则。
+被排除的规则不参与覆盖判断。若待剔除的规则带有覆盖它的规则所缺少的匹配参数（如 `extended-matching`），则保留该规则。去重只影响当前地区的合并结果，不改写 YAML 中的自定义规则。
 
 IPv4 和 IPv6 网段分别检查。例如，同一地区已有 `IP-CIDR,192.0.2.0/24` 时，会剔除 `IP-CIDR,192.0.2.128/25,no-resolve`。反过来，若大网段带 `no-resolve` 而小网段不带，会保留小网段，使它仍能触发 DNS 查询。其他匹配参数不同时也分别保留。相邻网段不会自动合并。
 

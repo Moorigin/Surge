@@ -493,7 +493,7 @@ def deduplicate_rules(rules):
     networks = {}
     domains = {}
     suffixes = {}
-    keywords = set()
+    keyword_rules = {}
     for line in rules:
         kind = line.partition(",")[0].strip()
         key, preferred = line, False
@@ -516,7 +516,7 @@ def deduplicate_rules(rules):
             else:
                 flags = frozenset(flag.lower() for flag in flags)
                 if kind == "DOMAIN-KEYWORD":
-                    keywords.add((value.lower(), flags))  # Dots are literal, even at the end.
+                    keyword_rules[line] = (value.lower(), flags)  # Preserve literal dots and wildcard characters.
                 else:
                     host = value.lower().removesuffix(".")
                     if kind == "DOMAIN-WILDCARD" or re.fullmatch(r"[\w-]+(?:\.[\w-]+)*", host):
@@ -525,6 +525,20 @@ def deduplicate_rules(rules):
                             suffixes.setdefault(host, set()).add(flags)
         if key not in selected or (preferred and not selected[key][1]):
             selected[key] = (line, preferred)
+
+    # Shorter keywords cover longer ones containing them. For equal words,
+    # check more inclusive flags first. Stable ties preserve the first line.
+    def keyword_priority(line):
+        word, flags = keyword_rules[line]
+        return len(word), -len(flags)
+
+    keywords = []
+    for line in sorted(keyword_rules, key=keyword_priority):
+        word, flags = keyword_rules[line]
+        if any(parent in word and flags <= parent_flags for parent, parent_flags in keywords):
+            del selected[line]
+        else:
+            keywords.append((word, flags))
 
     # Keywords match anywhere in the full name. Suffixes match complete labels.
     wildcards = {}

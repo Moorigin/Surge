@@ -15,6 +15,7 @@
 # 保留的 DOMAIN-WILDCARD 可覆盖同地区的 DOMAIN。剔除 DOMAIN-SUFFIX 前须确认域名本身及所有子域名均匹配。
 # 同地区的 DOMAIN-WILDCARD 之间也检查完整覆盖。匹配范围和参数等价时保留先出现的规则。
 # 同地区的 DOMAIN-KEYWORD 可覆盖域名中包含该关键词的 DOMAIN 和 DOMAIN-SUFFIX，忽略大小写。
+# 同地区内，较长关键词包含较短关键词且匹配参数兼容时，只保留较短关键词。
 # DOMAIN-WILDCARD 的固定片段完整包含同地区关键词时，也会从合并结果中剔除。不同片段不会拼接。
 # 如果 .txt 已含规则类型，指定 format: list。exclude 按转换后的完整规则填写。
 # .conf 支持纯规则、纯域名（前导点表示域名后缀）和完整 Surge 配置的 [Rule] 段。

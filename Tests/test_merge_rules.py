@@ -238,6 +238,38 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(merger.deduplicate_rules(rules), keep)
         self.assertEqual(merger.deduplicate_rules(keep), keep)
 
+    def test_keywords_prune_substring_chains_in_either_order(self):
+        parent = "DOMAIN-KEYWORD, TiKTok # keep"
+        children = ["DOMAIN-KEYWORD,TikTokCDN", "DOMAIN-KEYWORD,p16-tiktokcdn-com",
+                    "DOMAIN-KEYWORD,api.tiktok", "DOMAIN-KEYWORD,xxTIKTOKyy"]
+        for lines in ([parent] + children, children + [parent]):
+            with self.subTest(lines=lines):
+                self.assertEqual(merger.deduplicate_rules(lines), [parent])
+
+    def test_equivalent_keywords_keep_first_line_and_original_order(self):
+        first, second = "DOMAIN-KEYWORD,News # original", "DOMAIN-KEYWORD,news // alias"
+        for a, b in [(first, second), (second, first)]:
+            rules = ["DOMAIN-KEYWORD,newsroom", self.rules[0], a, "DOMAIN-KEYWORD,ab", b]
+            self.assertEqual(merger.deduplicate_rules(rules), rules[1:4])
+
+    def test_keyword_pruning_respects_matching_parameters(self):
+        plain = "DOMAIN-KEYWORD,foo"
+        narrow = "DOMAIN-KEYWORD,foobar,extended-matching"
+        marked = "DOMAIN-KEYWORD,FOO,EXTENDED-MATCHING // keep"
+        self.assertEqual(merger.deduplicate_rules([plain, narrow]), [plain, narrow])
+        for lines in ([plain, narrow, marked], [marked, narrow, plain]):
+            self.assertEqual(merger.deduplicate_rules(lines), [marked])
+
+    def test_keyword_substrings_are_literal_and_partial_overlap_is_kept(self):
+        keep = ["DOMAIN-KEYWORD,foo.", "DOMAIN-KEYWORD,fooXbar", "DOMAIN-KEYWORD,barge",
+                "DOMAIN-KEYWORD,a*b", "DOMAIN-KEYWORD,axb", "DOMAIN-KEYWORD,a?b"]
+        covered = ["DOMAIN-KEYWORD,cdn.foo.bar", "DOMAIN-KEYWORD,za*bz", "DOMAIN-KEYWORD,za?bz"]
+        self.assertEqual(merger.deduplicate_rules(covered + keep), keep)
+
+    def test_keyword_pruning_is_regional_after_exclusions_and_optional(self):
+        self.assert_regional_domain_coverage("DOMAIN-KEYWORD,tiktok",
+                                             ["DOMAIN-KEYWORD,tiktokcdn", "DOMAIN-KEYWORD,api.tiktok"])
+
     def test_keyword_covers_full_domain_and_suffix_in_either_order(self):
         keyword = "DOMAIN-KEYWORD, TiKTok # keep"
         children = ["DOMAIN,p16-tiktokcdn-com.example", "DOMAIN-SUFFIX,TikTokCDN.com",
@@ -247,13 +279,13 @@ class MergeTests(unittest.TestCase):
                 self.assertEqual(merger.deduplicate_rules(lines), [keyword])
 
     def test_keywords_are_literal_and_only_cover_compatible_domain_rules(self):
-        keep = ["DOMAIN-KEYWORD,foo.", "DOMAIN-KEYWORD,foo.bar",
+        keep = ["DOMAIN-KEYWORD,foo.",
                 "DOMAIN,fooXbar.example", "DOMAIN-SUFFIX,foobar.com",
                 "DOMAIN,example.foo", "DOMAIN-WILDCARD,*.foo?bar",
                 "DOMAIN,other.example # foo.bar", "IP-CIDR,192.0.2.0/24",
                 "DOMAIN-KEYWORD,192.0.", "DOMAIN,foo.net,extended-matching",
                 "DOMAIN-SUFFIX,foo.org,extended-matching"]
-        covered = ["DOMAIN,foo.bar", "DOMAIN-WILDCARD,*.foo.bar"]
+        covered = ["DOMAIN-KEYWORD,foo.bar", "DOMAIN,foo.bar", "DOMAIN-WILDCARD,*.foo.bar"]
         self.assertEqual(merger.deduplicate_rules(keep + covered), keep)
         marked = "DOMAIN-KEYWORD,foo.,extended-matching"
         self.assertEqual(merger.deduplicate_rules(keep[-2:] + [marked]), [marked])
