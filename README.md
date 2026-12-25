@@ -29,7 +29,7 @@ RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/United_State
 RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_China.list,DIRECT
 ```
 
-各地区单独生成，不跨地区去重。当前地区级排除配置使 `DOMAIN-SUFFIX,snssdk.com` 只保留在中国大陆订阅中，`USER-AGENT,TikTok*` 和 `PROCESS-NAME,com.zhiliaoapp.musically` 只保留在美国订阅中。按 [Surge 的匹配顺序](https://manual.nssurge.com/rules/overview.html)，先命中的规则决定策略。需要例外时，可在订阅前添加更具体的规则。
+各地区单独生成，不跨地区去重。按 [Surge 的匹配顺序](https://manual.nssurge.com/rules/overview.html)，先命中的规则决定策略。需要例外时，可在订阅前添加更具体的规则。
 
 ## 在 rule-sources.yaml 中维护规则
 
