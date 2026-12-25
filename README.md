@@ -176,12 +176,13 @@ sources:
 
 排除和网段拆分完成后，每个地区独立去重。`IP-CIDR` 和 `IP-CIDR6` 按网络地址及前缀长度比较，`GEOIP` 忽略大小写，`IP-ASN` 忽略 `AS` 前缀的大小写和编号前导零。`AS006949` 与 `6949` 视为同一 ASN。`UNKNOWN` 在同类型内忽略大小写。匹配值和其他参数相同时优先保留带 `no-resolve` 的版本，其他参数不同的规则分别保留。其他类型先按完整规则去重。
 
-同一地区内，脚本会剔除被以下规则覆盖的 `DOMAIN` 和 `DOMAIN-SUFFIX`，比较时忽略大小写。
+同一地区内，脚本会剔除被后缀或关键词完整覆盖的域名规则，比较时忽略大小写。
 
 - `DOMAIN-SUFFIX,example.com` 按完整域名层级匹配，忽略域名末尾的点。它覆盖 `DOMAIN,example.com`、`DOMAIN,api.example.com` 和 `DOMAIN-SUFFIX,shop.example.com`，不会覆盖 `DOMAIN,notexample.com`。
 - `DOMAIN-KEYWORD,tiktok` 匹配域名中任意位置的连续文本。它覆盖 `DOMAIN,p16-tiktokcdn-com.example` 和 `DOMAIN-SUFFIX,tiktokcdn.com`。关键词中的点按字面匹配，包括末尾的点。
+- 对于 `DOMAIN-WILDCARD`，只有固定片段完整包含同地区的关键词时才会剔除。例如，`DOMAIN-KEYWORD,tiktok` 覆盖 `DOMAIN-WILDCARD,*tiktok*.akamaized.net`。而 `tik*tok.example`、`tik?tok.example` 和 `tik[tx]ok.example` 都可能匹配不含 `tiktok` 的域名，因此保留。后缀规则不参与通配符去重。
 
-被排除的后缀和关键词不参与覆盖判断。若待剔除的规则带有覆盖它的规则所缺少的匹配参数（如 `extended-matching`），则保留该规则。此处理不会剔除 `DOMAIN-KEYWORD`、`DOMAIN-WILDCARD` 或其他地区的规则。
+被排除的后缀和关键词不参与覆盖判断。若待剔除的规则带有覆盖它的规则所缺少的匹配参数（如 `extended-matching`），则保留该规则。去重只影响当前地区的合并结果，保留 `DOMAIN-KEYWORD` 和 YAML 中的自定义规则。
 
 IPv4 和 IPv6 网段分别检查。例如，同一地区已有 `IP-CIDR,192.0.2.0/24` 时，会剔除 `IP-CIDR,192.0.2.128/25,no-resolve`。反过来，若大网段带 `no-resolve` 而小网段不带，会保留小网段，使它仍能触发 DNS 查询。其他匹配参数不同时也分别保留。相邻网段不会自动合并。
 

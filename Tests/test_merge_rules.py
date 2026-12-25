@@ -108,8 +108,10 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(merger.deduplicate_rules(["DOMAIN,a.test", "DOMAIN-SUFFIX,test"]),
                          ["DOMAIN-SUFFIX,test"])
 
-    def assert_regional_domain_coverage(self, parent):
+    def assert_regional_domain_coverage(self, parent, *, wildcard=False):
         children = ["DOMAIN,api.example.com", "DOMAIN-SUFFIX,shop.example.com"]
+        if wildcard:
+            children.append("DOMAIN-WILDCARD,cdn-?.example.com")
         self.source.write_text("\n".join(self.rules + children))
         self.cfg["sources"].append({"label": "B", "path": "input.list"})
         self.cfg["custom_rules"] = {"A": [parent]}
@@ -138,16 +140,36 @@ class MergeTests(unittest.TestCase):
     def test_keywords_are_literal_and_only_cover_compatible_domain_rules(self):
         keep = ["DOMAIN-KEYWORD,foo.", "DOMAIN-KEYWORD,foo.bar",
                 "DOMAIN,fooXbar.example", "DOMAIN-SUFFIX,foobar.com",
-                "DOMAIN,example.foo", "DOMAIN-WILDCARD,*.foo.bar",
+                "DOMAIN,example.foo", "DOMAIN-WILDCARD,*.foo?bar",
                 "DOMAIN,other.example # foo.bar", "IP-CIDR,192.0.2.0/24",
                 "DOMAIN-KEYWORD,192.0.", "DOMAIN,foo.net,extended-matching",
                 "DOMAIN-SUFFIX,foo.org,extended-matching"]
-        self.assertEqual(merger.deduplicate_rules(keep + ["DOMAIN,foo.bar"]), keep)
+        covered = ["DOMAIN,foo.bar", "DOMAIN-WILDCARD,*.foo.bar"]
+        self.assertEqual(merger.deduplicate_rules(keep + covered), keep)
         marked = "DOMAIN-KEYWORD,foo.,extended-matching"
         self.assertEqual(merger.deduplicate_rules(keep[-2:] + [marked]), [marked])
 
     def test_keyword_coverage_is_regional_after_exclusions_and_optional(self):
-        self.assert_regional_domain_coverage("DOMAIN-KEYWORD,ample.com")
+        self.assert_regional_domain_coverage("DOMAIN-KEYWORD,ample.com", wildcard=True)
+
+    def test_keyword_covers_fixed_wildcard_text_in_either_order(self):
+        keyword = "DOMAIN-KEYWORD, TiKTok # keep"
+        covered = ["DOMAIN-WILDCARD,*tiktok*.akamaized.net",
+                   "DOMAIN-WILDCARD,cdn-?.TIKTOK.example // note",
+                   "DOMAIN-WILDCARD,[ab]tiktok*.test",
+                   "DOMAIN-WILDCARD,tik[tT]ok.example"]
+        for lines in ([keyword] + covered, covered + [keyword]):
+            self.assertEqual(merger.deduplicate_rules(lines), [keyword])
+
+    def test_keyword_must_be_guaranteed_by_the_wildcard(self):
+        keep = ["DOMAIN-KEYWORD,tiktok", "DOMAIN-KEYWORD,tik*tok",
+                "DOMAIN-WILDCARD,tik*tok.example", "DOMAIN-WILDCARD,tik?tok.example",
+                "DOMAIN-WILDCARD,tik[tx]ok.example", "DOMAIN-WILDCARD,[tiktok].example",
+                "DOMAIN-WILDCARD,*.example # tiktok", "DOMAIN-WILDCARD,*.akamaized.net",
+                "DOMAIN-WILDCARD,*tiktok*.net,extended-matching"]
+        self.assertEqual(merger.deduplicate_rules(keep + keep), keep)
+        marked = "DOMAIN-KEYWORD,tiktok,extended-matching"
+        self.assertEqual(merger.deduplicate_rules([keep[-1], marked]), [marked])
 
     def test_prune_nested_cidrs_in_either_order_without_promoting_flags(self):
         for parent, children in (

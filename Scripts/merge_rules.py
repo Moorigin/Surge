@@ -420,6 +420,19 @@ def exclude_subnets(rules, exclusions):
             yield line if part == network else line.replace(address, str(part), 1)
 
 
+def wildcard_literals(pattern):
+    """Return only text that must occur contiguously in every matching host."""
+    def character_class(match):
+        chars = match[1]
+        # A single possible character is fixed, e.g. [t] or [tT] after lowercasing.
+        return chars[0] if len(set(chars)) == 1 and chars[0] not in "!^" else "?"
+
+    pattern = re.sub(r"\[([^\[\]]+)\]", character_class, pattern)
+    if any(char in pattern for char in "[]\\"):
+        return ()  # Keep ambiguous patterns with escapes or unmatched brackets.
+    return re.split(r"[*?]+", pattern)
+
+
 def deduplicate_rules(rules):
     """Resolve equal matches, then drop covered domains and CIDRs in this region."""
     selected = {}
@@ -441,7 +454,7 @@ def deduplicate_rules(rules):
             else:
                 value = asn_key(value) if kind == "IP-ASN" else value.upper()
             key = (kind, value, other)
-        elif kind in {"DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD"}:
+        elif kind in {"DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD"}:
             try:
                 _, value, *flags = conf_fields(line)
             except ValueError:
@@ -452,7 +465,7 @@ def deduplicate_rules(rules):
                     keywords.add((value.lower(), flags))  # Dots are literal, even at the end.
                 else:
                     host = value.lower().removesuffix(".")
-                    if re.fullmatch(r"[\w-]+(?:\.[\w-]+)*", host):
+                    if kind == "DOMAIN-WILDCARD" or re.fullmatch(r"[\w-]+(?:\.[\w-]+)*", host):
                         domains[line] = (kind, host, flags)
                         if kind == "DOMAIN-SUFFIX":
                             suffixes.setdefault(host, set()).add(flags)
@@ -461,9 +474,13 @@ def deduplicate_rules(rules):
 
     # Keywords match anywhere in the full name. Suffixes match complete labels.
     for line, (kind, host, flags) in domains.items():
-        if any(word in host and flags <= word_flags for word, word_flags in keywords):
+        parts = wildcard_literals(host) if kind == "DOMAIN-WILDCARD" else (host,)
+        if any(word in part and flags <= word_flags
+               for part in parts for word, word_flags in keywords):
             del selected[line]
             continue
+        if kind == "DOMAIN-WILDCARD":
+            continue  # Only keywords can eliminate a wildcard rule.
         if kind == "DOMAIN-SUFFIX":
             host = host.partition(".")[2]  # A suffix cannot cover itself.
         while host:
