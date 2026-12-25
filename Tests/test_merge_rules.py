@@ -1,4 +1,5 @@
 import io
+import json
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -58,8 +59,8 @@ class MergeTests(unittest.TestCase):
         self.build()
         self.assertIn("日本 6", (badges / "Japan.svg").read_text())
         before = {p: p.read_bytes() for p in badges.iterdir()}
-        self.cfg["exclude"] = {"Japan": self.rules}
-        with self.assertRaises(ValueError):
+        self.source.write_text("\n".join(self.rules[:3]))
+        with self.assertRaisesRegex(ValueError, "Japan .*5 -> 3"):
             self.build()
         self.assertEqual({p: p.read_bytes() for p in badges.iterdir()}, before)
 
@@ -424,26 +425,97 @@ class MergeTests(unittest.TestCase):
         src = {"trim_inline_comments": True, "no_resolve": True}
         self.assertEqual(merger.source_rules(text, src, True), [regex, "IP-ASN,AS6949,NO-RESOLVE // keep"])
 
-    def test_default_allows_half_drop_but_blocks_more(self):
-        self.cfg["custom_rules"] = {"A": ["DOMAIN,extra.example"]}
+    def test_default_allows_exactly_thirty_percent_and_preserves_failed_baseline(self):
+        ten = [f"DOMAIN,{i}.example" for i in range(10)]
+        self.source.write_text("\n".join(ten))
         self.build()
-        before = self.a.read_bytes()
-        self.cfg["custom_rules"] = {"A": []}
-        self.cfg["exclude"] = {"A": self.rules[:3]}
-        with self.assertRaisesRegex(ValueError, "6 -> 2.*50%"):
-            self.build()
-        self.assertEqual(self.a.read_bytes(), before)
-        self.cfg["exclude"] = {"A": self.rules[:2]}
+        self.source.write_text("\n".join(ten[:6]))
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, r"A \(input.list\): 10 -> 6.*exceeds 30%"):
+                self.build()
+        self.source.write_text("\n".join(ten[:7]))
         self.build()
-        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules[2:])
+        self.assertEqual(self.a.read_text().splitlines()[4:], ten[:7])
+        self.source.write_text("\n".join(ten[:5]))
+        self.build()  # 7 -> 5 is below 30%, even though 10 -> 5 would fail.
 
-    def test_large_drop_stops_entire_batch(self):
+    def test_source_drop_stops_whole_batch_even_if_region_grows(self):
         self.cfg["options"] = {"max_drop_percent": 20}
-        self.cfg["sources"].append({"label": "B", "path": "input.list"})
+        other = self.root / "other.list"
+        other.write_text("\n".join(self.rules))
+        self.cfg["sources"].extend([{"label": "B", "path": "input.list"},
+                                    {"label": "B", "path": "other.list"}])
         self.build()
         before = {p: p.read_bytes() for p in self.out.iterdir()}
-        self.cfg["exclude"] = {"A": self.rules[:1], "B": self.rules[:2]}
-        with self.assertRaisesRegex(ValueError, "B: 5 -> 3"):
+        self.source.write_text("\n".join(self.rules + ["DOMAIN,new.example"]))
+        self.cfg["custom_rules"] = {"B": ["DOMAIN,extra.example"]}
+        other.write_text("\n".join(self.rules[:3]))
+        with self.assertRaisesRegex(ValueError, r"B \(other.list\): 5 -> 3.*exceeds 20%"):
+            self.build()
+        self.assertEqual({p: p.read_bytes() for p in self.out.iterdir()}, before)
+
+    def test_custom_deletions_and_exclusions_do_not_affect_source_counts(self):
+        self.cfg["custom_rules"] = {"A": [f"DOMAIN,custom{i}.test" for i in range(50)]}
+        self.build()
+        baseline = self.out / merger.SOURCE_COUNTS
+        self.assertEqual(json.loads(baseline.read_text()), {"A": {"input.list": 5}})
+        self.cfg["custom_rules"] = {"A": []}
+        self.cfg["sources"][0]["exclude"] = self.rules[:2]
+        self.cfg["exclude"] = {"A": self.rules[2:4]}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules[4:])
+        self.assertEqual(json.loads(baseline.read_text()), {"A": {"input.list": 5}})
+
+    def test_unchanged_output_still_records_new_counts(self):
+        before = self.a.read_bytes()
+        self.source.write_text("\n".join(self.rules * 2))
+        self.build()
+        self.assertEqual(self.a.read_bytes(), before)
+        self.source.write_text("\n".join(self.rules))
+        with self.assertRaisesRegex(ValueError, "10 -> 5"):
+            self.build()
+
+    def test_sources_added_removed_or_reordered_have_independent_history(self):
+        other = self.root / "other.list"
+        other.write_text("DOMAIN,new.test")
+        self.cfg["sources"].insert(0, {"label": "A", "path": "other.list"})
+        self.build()
+        self.cfg["sources"].reverse()
+        self.build()
+        self.cfg["sources"].pop(0)
+        self.build()
+        self.assertEqual(json.loads((self.out / merger.SOURCE_COUNTS).read_text()),
+                         {"A": {"other.list": 1}})
+
+    @patch("Scripts.merge_rules.fetch_url")
+    def test_same_url_has_separate_baselines_by_region_and_selection(self, fetch):
+        url = "https://example.org/feeds.list"
+        fetch.return_value = "\n".join(self.rules + ["GEOIP,HK", "GEOIP,JP"])
+        self.cfg["sources"] = [{"label": "A", "url": url, "allow_types": ["DOMAIN"]},
+                               {"label": "B", "url": url},
+                               {"label": "B", "url": url, "allow_types": ["GEOIP"]}]
+        self.build()
+        self.cfg["sources"].reverse()
+        fetch.return_value = "\n".join(self.rules + ["GEOIP,HK"])
+        with self.assertRaisesRegex(ValueError, r"B .*feeds.list.*GEOIP.*2 -> 1"):
+            self.build()
+        counts = json.loads((self.out / merger.SOURCE_COUNTS).read_text())
+        self.assertEqual(list(counts["A"].values()), [5])
+        self.assertEqual(sorted(counts["B"].values()), [2, 7])
+
+    def test_invalid_baseline_never_resets_protection_silently(self):
+        baseline = self.out / merger.SOURCE_COUNTS
+        for bad in ["{", "{}", '{"A": {"input.list": false}}', '{"A": {"input.list": -1}}']:
+            baseline.write_text(bad)
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "invalid source counts"):
+                self.build()
+            self.assertEqual(baseline.read_text(), bad)
+
+    def test_all_excluded_still_blocks_empty_output_and_preserves_counts(self):
+        before = {p: p.read_bytes() for p in self.out.iterdir()}
+        self.cfg["exclude"] = {"A": self.rules}
+        self.source.write_text("\n".join(self.rules * 2))
+        with self.assertRaisesRegex(ValueError, "empty subscription"):
             self.build()
         self.assertEqual({p: p.read_bytes() for p in self.out.iterdir()}, before)
 

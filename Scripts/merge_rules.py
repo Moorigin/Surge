@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build Surge subscriptions only after all inputs and outputs pass validation."""
 
+import json
 import re
 import sys
 import time
@@ -16,6 +17,7 @@ from urllib.parse import urlsplit
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+SOURCE_COUNTS = "source-counts.json"
 BADGE_REGIONS = {
     "Mainland_China": ("中国大陆", "#b45309"),
     "Hong_Kong": ("香港", "#be3455"),
@@ -485,7 +487,32 @@ def deduplicate_rules(rules):
     return [line for line, _ in selected.values()]
 
 
-def merge(root, cfg):
+def source_key(src):
+    """Separate different selections of the same feed without relying on YAML order."""
+    origin = src.get("url") or src["path"]
+    filters = {k: sorted(set(src[k])) for k in ("allow_types", "policies") if src.get(k)}
+    if src.get("format", "auto") != "auto":
+        filters["format"] = src["format"]
+    return origin if not filters else origin + " " + json.dumps(filters, sort_keys=True, ensure_ascii=False)
+
+
+def read_source_counts(path):
+    if not path.exists():
+        return {}
+    try:
+        counts = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise ValueError(f"{path}: invalid source counts: {exc}") from exc
+    if not isinstance(counts, dict) or not counts or any(
+        not isinstance(group, dict) or not group
+        or any(type(count) is not int or count < 1 for count in group.values())
+        for group in counts.values()
+    ):
+        raise ValueError(f"{path}: invalid source counts")
+    return counts
+
+
+def merge(root, cfg, *, source_counts=None):
     check_fields(cfg, "config", {"sources", "custom_rules", "exclude", "options"})
     sources = cfg.get("sources")
     if not isinstance(sources, list) or not sources:
@@ -493,7 +520,8 @@ def merge(root, cfg):
     options = cfg.get("options", {})
     switches = {"normalize_whitespace", "sort", "deduplicate", "delete_orphan_outputs"}
     check_fields(options, "options", switches | {"exclude_subnets", "max_drop_percent"}, switches)
-    drop_limit(options)
+    limit = drop_limit(options)
+    previous = read_source_counts(root / "Rule" / SOURCE_COUNTS)
     normalize_ws = options.get("normalize_whitespace", True)
     merged = {}
     source_exclusions = []
@@ -521,6 +549,18 @@ def merge(root, cfg):
             rules = source_rules(text, src, normalize_ws)
         except (OSError, ValueError, LookupError) as exc:
             raise ValueError(f"{label} ({origin}): {exc}") from exc
+        # Compare only this feed's usable rules, before exclusions, deduplication
+        # and custom rules can hide a truncated response or create a false alarm.
+        key = source_key(src)
+        before = previous.get(label, {}).get(key)
+        after = len(rules)
+        if before is not None and (before - after) * 100 > limit * before:
+            raise ValueError(
+                f"{label} ({key}): {before} -> {after} rules, "
+                f"drop {(before - after) / before:.2%} exceeds {limit}%"
+            )
+        if source_counts is not None:
+            source_counts.setdefault(label, {})[key] = after
         kept = [rule for rule in rules if rule not in excluded]
         merged[label].extend(kept)
         print(f"[INFO] {label} <= {origin}: {len(rules)} rules, excluded {len(rules) - len(kept)}")
@@ -542,22 +582,21 @@ def merge(root, cfg):
 
 
 def drop_limit(options):
-    limit = options.get("max_drop_percent", 50)
+    limit = options.get("max_drop_percent", 30)
     if type(limit) not in (int, float) or not 0 <= limit <= 100:
         raise ValueError("max_drop_percent must be between 0 and 100")
     return limit
 
 
 def publish(directory, merged, options):
-    limit = drop_limit(options)
     changes = {}
     for label, rules in merged.items():
         path = directory / f"{label}.list"
         old = path.read_text(encoding="utf-8") if path.exists() else ""
         previous = [s for s in old.splitlines() if s.strip() and not s.startswith("#")]
         before, after = len(previous), len(rules)
-        if not after or (before - after) * 100 > limit * before:
-            raise ValueError(f"{label}: {before} -> {after} rules, empty or drop exceeds {limit}%")
+        if not after:
+            raise ValueError(f"{label}: empty subscription")
         if previous == rules:
             print(f"[INFO] {label}: unchanged ({after})")
             continue
@@ -628,8 +667,21 @@ def update_badges(directory):
 
 def main(root=ROOT):
     cfg = yaml.load((root / "Config/rule-sources.yaml").read_text(encoding="utf-8"), Loader=ConfigLoader)
-    publish(root / "Rule", merge(root, cfg), cfg.get("options", {}))
-    update_badges(root / "Rule")
+    directory = root / "Rule"
+    counts = {}
+    merged = merge(root, cfg, source_counts=counts)
+    publish(directory, merged, cfg.get("options", {}))
+    update_badges(directory)
+
+    # Advance the baseline only after the entire batch succeeds, even if
+    # deduplication left the subscription files byte-for-byte unchanged.
+    path = directory / SOURCE_COUNTS
+    content = json.dumps(counts, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+    if not path.exists() or path.read_text(encoding="utf-8") != content:
+        with TemporaryDirectory(dir=directory) as staging:
+            pending = Path(staging) / path.name
+            pending.write_text(content, encoding="utf-8", newline="\n")
+            pending.replace(path)
 
 
 if __name__ == "__main__":
