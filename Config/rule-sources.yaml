@@ -302,14 +302,16 @@ custom_rules:
 # 地区级 exclude 同时适用于来源规则和自定义规则，来源内的 exclude 只影响该来源。
 # 默认精确匹配完整规则。exclude_subnets 指定地区的无参数 CIDR 按网段排除。
 # 不解析通配符。留空时不排除任何规则。
-# 例如将下方 United_States: [] 改为
-#   United_States:
+# 例如在下方 United_States 的已有排除项后追加
 #     - "DOMAIN-SUFFIX,stripe.com"
 #     - "IP-ASN,20473,no-resolve"
 # 如只想从某个来源排除，在该来源的 url 同级添加 exclude: ["DOMAIN-SUFFIX,stripe.com"]。
 # 其他来源仍可提供该规则。所有排除均在去重前执行。
 exclude:
   Mainland_China:
+    # TikTok
+    - "USER-AGENT,TikTok*"
+    - "PROCESS-NAME,com.zhiliaoapp.musically"
     # 中国移动香港（CMHK）。按 AS 分组，保留 IPinfo 原始网段和额外核实的前缀。
     # AS9231  https://ipinfo.io/AS9231
     - "IP-CIDR,123.136.7.0/24"
@@ -504,7 +506,9 @@ exclude:
     - "IP-CIDR6,2401:3000:a000::/36"
   Hong_Kong: []
   Japan: []
-  United_States: []
+  United_States:
+    - "DOMAIN-KEYWORD,tiktok"
+    - "DOMAIN-SUFFIX,snssdk.com"
 
 options:
   exclude_subnets: [Mainland_China, Hong_Kong, Japan, United_States]  # 仅这些地区按地址范围扣除无参数的 CIDR 排除项

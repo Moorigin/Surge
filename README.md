@@ -29,7 +29,7 @@ RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/United_State
 RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_China.list,DIRECT
 ```
 
-各地区单独生成，不跨地区去重。按 [Surge 的匹配顺序](https://manual.nssurge.com/rules/overview.html)，先命中的规则决定策略。例如，当前美国和中国大陆都包含 `DOMAIN-SUFFIX,snssdk.com`、`USER-AGENT,TikTok*` 和 `PROCESS-NAME,com.zhiliaoapp.musically`。按上面的顺序，同时命中这两个订阅且之前没有其他规则命中时，使用美国策略。需要例外时，可在订阅前添加更具体的规则。
+各地区单独生成，不跨地区去重。当前地区级排除配置使 `DOMAIN-SUFFIX,snssdk.com` 只保留在中国大陆订阅中，`USER-AGENT,TikTok*` 和 `PROCESS-NAME,com.zhiliaoapp.musically` 只保留在美国订阅中。按 [Surge 的匹配顺序](https://manual.nssurge.com/rules/overview.html)，先命中的规则决定策略。需要例外时，可在订阅前添加更具体的规则。
 
 ## 在 rule-sources.yaml 中维护规则
 
@@ -157,7 +157,7 @@ sources:
 
 排除在去重前执行，默认按规整空白后的**整条规则精确匹配**，区分大小写，`*` 不会展开。例如，排除 `DOMAIN-SUFFIX,example.com` 不会移除 `DOMAIN,api.example.com`。
 
-排除一行只会删除这条规则。其他规则仍可能匹配同一请求，例如排除 `DOMAIN-SUFFIX,tiktok.com` 后，`DOMAIN-KEYWORD,tiktok` 依然有效。如果希望单个域名始终使用指定策略，可把例外规则写在 Surge 的 `RULE-SET` 之前。
+排除一行只会删除这条规则。美国订阅已排除 `DOMAIN-KEYWORD,tiktok`，因此 `DOMAIN-SUFFIX,tiktok.com` 和 `DOMAIN-WILDCARD,*tiktok*.akamaized.net` 等具体规则会保留。如果希望单个域名始终使用指定策略，可把例外规则写在 Surge 的 `RULE-SET` 之前。
 
 **按地址范围排除**已在中国大陆、香港、日本和美国启用。各地区独立处理 `exclude` 中的网段，互不影响。地区级排除项中不带附加参数的 `IP-CIDR` 和 `IP-CIDR6` 按地址范围生效。若上游或自定义规则覆盖更大的网段，脚本会拆分该网段，保留排除范围之外的地址及原有参数。带参数的排除项和来源级排除仍按完整规则匹配。
 
