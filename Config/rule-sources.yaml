@@ -512,8 +512,8 @@ exclude:
   Hong_Kong: []
   Japan: []
   United_States:
-    - "DOMAIN-KEYWORD,tiktok"
     - "DOMAIN-SUFFIX,snssdk.com"
+    - "DOMAIN-KEYWORD,tiktok"
 
 options:
   exclude_subnets: [Mainland_China, Hong_Kong, Japan, United_States]  # 仅这些地区按地址范围扣除无参数的 CIDR 排除项
