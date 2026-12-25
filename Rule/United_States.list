@@ -1,7 +1,7 @@
 # label: United_States
-# count: 56
+# count: 55
 # build: merge_rules.py
-# generated: 2026-12-25T13:00:19.526203Z
+# generated: 2026-12-25T13:05:15.081318Z
 DOMAIN,lf16-pkgcdn.pitaya-clientai.com
 DOMAIN,trae-api-sg.mchost.guru
 DOMAIN-KEYWORD,musical.ly
@@ -51,7 +51,6 @@ DOMAIN-WILDCARD,*chatgpt*.livekit.cloud
 DOMAIN-WILDCARD,*claude*client.com
 DOMAIN-WILDCARD,*claude*content.com
 DOMAIN-WILDCARD,*generativelanguage*.googleapis.com
-DOMAIN-WILDCARD,*tiktok*.akamaized.net
 IP-CIDR,160.79.104.0/21,no-resolve
 IP-CIDR6,2607:6bc0::/48,no-resolve
 PROCESS-NAME,/Applications/ChatGPT.app/
