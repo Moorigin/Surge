@@ -99,7 +99,7 @@ class MergeTests(unittest.TestCase):
     def test_domain_coverage_respects_labels_types_and_matching_flags(self):
         keep = ["DOMAIN-SUFFIX,example.com", "DOMAIN,notexample.com",
                 "DOMAIN-SUFFIX,otherexample.com", "DOMAIN,example.com.org",
-                "DOMAIN-KEYWORD,sub.example.com", "DOMAIN-WILDCARD,*.example.com",
+                "DOMAIN-KEYWORD,sub.example.com", "DOMAIN-WILDCARD,*example.com",
                 "DOMAIN,other.org", "DOMAIN,api.other.org",
                 "DOMAIN,api.example.com,extended-matching",
                 "DOMAIN-SUFFIX,shop.example.com,extended-matching"]
@@ -108,10 +108,29 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(merger.deduplicate_rules(["DOMAIN,a.test", "DOMAIN-SUFFIX,test"]),
                          ["DOMAIN-SUFFIX,test"])
 
-    def assert_regional_domain_coverage(self, parent, *, wildcard=False):
-        children = ["DOMAIN,api.example.com", "DOMAIN-SUFFIX,shop.example.com"]
-        if wildcard:
-            children.append("DOMAIN-WILDCARD,cdn-?.example.com")
+    def test_suffix_covers_wildcards_with_fixed_final_labels_in_either_order(self):
+        suffix = "DOMAIN-SUFFIX,Example.COM # keep"
+        covered = ["DOMAIN-WILDCARD,*.example.com", "DOMAIN-WILDCARD,cdn-?.eu.EXAMPLE.com.",
+                   "DOMAIN-WILDCARD,*api*.shop.example.com // note",
+                   "DOMAIN-WILDCARD,[ab].example.com", "DOMAIN-WILDCARD,*.[eE]xample.com",
+                   "DOMAIN-WILDCARD,example.com"]
+        for lines in ([suffix] + covered, covered + [suffix]):
+            with self.subTest(lines=lines):
+                self.assertEqual(merger.deduplicate_rules(lines), [suffix])
+
+    def test_suffix_requires_complete_wildcard_coverage_and_compatible_flags(self):
+        keep = ["DOMAIN-SUFFIX,example.com", "DOMAIN-WILDCARD,*example.com",
+                "DOMAIN-WILDCARD,?example.com", "DOMAIN-WILDCARD,*.notexample.com",
+                "DOMAIN-WILDCARD,*.example.com.*", "DOMAIN-WILDCARD,example.com*",
+                "DOMAIN-WILDCARD,*.ex[ab]mple.com", "DOMAIN-WILDCARD,*.example.c?m",
+                "DOMAIN-WILDCARD,*.example.com,extended-matching"]
+        self.assertEqual(merger.deduplicate_rules(keep + keep), keep)
+        marked = "DOMAIN-SUFFIX,example.com,extended-matching"
+        self.assertEqual(merger.deduplicate_rules([keep[-1], marked]), [marked])
+
+    def assert_regional_domain_coverage(self, parent):
+        children = ["DOMAIN,api.example.com", "DOMAIN-SUFFIX,shop.example.com",
+                    "DOMAIN-WILDCARD,cdn-?.example.com"]
         self.source.write_text("\n".join(self.rules + children))
         self.cfg["sources"].append({"label": "B", "path": "input.list"})
         self.cfg["custom_rules"] = {"A": [parent]}
@@ -150,7 +169,7 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(merger.deduplicate_rules(keep[-2:] + [marked]), [marked])
 
     def test_keyword_coverage_is_regional_after_exclusions_and_optional(self):
-        self.assert_regional_domain_coverage("DOMAIN-KEYWORD,ample.com", wildcard=True)
+        self.assert_regional_domain_coverage("DOMAIN-KEYWORD,ample.com")
 
     def test_keyword_covers_fixed_wildcard_text_in_either_order(self):
         keyword = "DOMAIN-KEYWORD, TiKTok # keep"

@@ -480,8 +480,12 @@ def deduplicate_rules(rules):
             del selected[line]
             continue
         if kind == "DOMAIN-WILDCARD":
-            continue  # Only keywords can eliminate a wildcard rule.
-        if kind == "DOMAIN-SUFFIX":
+            if not parts:
+                continue  # Cannot prove coverage for an ambiguous pattern.
+            # Only complete labels after the last wildcard are guaranteed.
+            # *.example.com has suffix example.com, but *example.com only guarantees com.
+            host = parts[-1].partition(".")[2] if len(parts) > 1 else parts[0]
+        elif kind == "DOMAIN-SUFFIX":
             host = host.partition(".")[2]  # A suffix cannot cover itself.
         while host:
             if any(flags <= parent_flags for parent_flags in suffixes.get(host, ())):

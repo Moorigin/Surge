@@ -180,7 +180,8 @@ sources:
 
 - `DOMAIN-SUFFIX,example.com` 按完整域名层级匹配，忽略域名末尾的点。它覆盖 `DOMAIN,example.com`、`DOMAIN,api.example.com` 和 `DOMAIN-SUFFIX,shop.example.com`，不会覆盖 `DOMAIN,notexample.com`。
 - `DOMAIN-KEYWORD,tiktok` 匹配域名中任意位置的连续文本。它覆盖 `DOMAIN,p16-tiktokcdn-com.example` 和 `DOMAIN-SUFFIX,tiktokcdn.com`。关键词中的点按字面匹配，包括末尾的点。
-- 对于 `DOMAIN-WILDCARD`，只有固定片段完整包含同地区的关键词时才会剔除。例如，`DOMAIN-KEYWORD,tiktok` 覆盖 `DOMAIN-WILDCARD,*tiktok*.akamaized.net`。而 `tik*tok.example`、`tik?tok.example` 和 `tik[tx]ok.example` 都可能匹配不含 `tiktok` 的域名，因此保留。后缀规则不参与通配符去重。
+- `DOMAIN-WILDCARD` 的所有匹配结果都落在同地区的某条后缀规则内时，会剔除该通配符规则。例如，`DOMAIN-SUFFIX,example.com` 覆盖 `*.example.com` 和 `cdn-?.eu.example.com`。`*example.com` 还可能匹配 `notexample.com`，因此保留。
+- 通配符规则的固定片段完整包含同地区的关键词时也会剔除。例如，`DOMAIN-KEYWORD,tiktok` 覆盖 `DOMAIN-WILDCARD,*tiktok*.akamaized.net`。而 `tik*tok.example`、`tik?tok.example` 和 `tik[tx]ok.example` 都可能匹配不含 `tiktok` 的域名，因此保留。
 
 被排除的后缀和关键词不参与覆盖判断。若待剔除的规则带有覆盖它的规则所缺少的匹配参数（如 `extended-matching`），则保留该规则。去重只影响当前地区的合并结果，保留 `DOMAIN-KEYWORD` 和 YAML 中的自定义规则。
 
