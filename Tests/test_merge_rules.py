@@ -188,6 +188,56 @@ class MergeTests(unittest.TestCase):
         children = ["DOMAIN,p16-tiktokcdn-com.akamaized.net", "DOMAIN-SUFFIX,tiktok.akamaized.net"]
         self.assert_regional_domain_coverage(wildcard, children)
 
+    def test_wildcard_pruning_is_regional_after_exclusions_and_optional(self):
+        self.assert_regional_domain_coverage("DOMAIN-WILDCARD,*.example.com", [
+            "DOMAIN-WILDCARD,cdn-?.example.com", "DOMAIN-WILDCARD,*.img.example.com"])
+
+    def test_wildcard_inclusion_in_either_order(self):
+        for broad, narrow in [
+            ("*.Example.COM", "*.cdn.example.com."),
+            ("*tiktok*.akamaized.net", "p??-TikTok*cdn*.akamaized.net"),
+            ("cdn-*.example.com", "cdn-?.example.com"),
+            ("cdn-?.example.com", "cdn-[ab].example.com"),
+            ("cdn-[a-z]*.net", "cdn-[d-f]?.net"),
+            ("*ab*cd*", "*ab?*cd?.org"),
+        ]:
+            parent = "DOMAIN-WILDCARD," + broad + " # keep"
+            child = "DOMAIN-WILDCARD," + narrow
+            for lines in ([parent, child], [child, parent]):
+                with self.subTest(lines=lines):
+                    self.assertEqual(merger.deduplicate_rules(lines), [parent])
+
+    def test_partial_wildcard_overlap_is_not_coverage(self):
+        for left, right in [("api*.net", "*cdn.net"), ("a?*.net", "a*.net.uk"),
+                            ("[a-c]*.net", "[b-d]*.net"), ("a*b*.net", "a*c*.net"),
+                            ("*ab*.net", "*a?b*.net"), ("*.example.com", "*example.org")]:
+            pair = ["DOMAIN-WILDCARD," + pattern for pattern in (left, right)]
+            with self.subTest(pair=pair):
+                self.assertEqual(merger.deduplicate_rules(pair), pair)
+        # Treating the child as a literal string would incorrectly match '?'.
+        self.assertFalse(merger.wildcard_covers("a?b", "a*b"))
+        self.assertFalse(merger.wildcard_covers("a?*b", "a*b"))
+
+    def test_equivalent_wildcards_keep_first_and_respect_flags(self):
+        first = "DOMAIN-WILDCARD,?*.Example.com # first"
+        second = "DOMAIN-WILDCARD,**?.example.com // second"
+        for a, b in [(first, second), (second, first)]:
+            self.assertEqual(merger.deduplicate_rules([a, b, a]), [a])
+        broad = "DOMAIN-WILDCARD,*.example.com"
+        marked = "DOMAIN-WILDCARD,api*.example.com,extended-matching"
+        self.assertEqual(merger.deduplicate_rules([broad, marked]), [broad, marked])
+        stronger = broad + ",extended-matching"
+        self.assertEqual(merger.deduplicate_rules([broad, marked, stronger]), [stronger])
+
+    def test_wildcard_chain_preserves_order_and_still_covers_domains(self):
+        parent = "DOMAIN-WILDCARD,*cdn*.example.com"
+        keep = [self.rules[0], parent, self.rules[1]]
+        rules = ["DOMAIN-WILDCARD,api-?cdn.x.example.com", self.rules[0], parent,
+                 "DOMAIN-WILDCARD,api-*cdn.*.example.com", "DOMAIN,api-1cdn.x.example.com",
+                 self.rules[1], "DOMAIN-SUFFIX,cdn.x.example.com"]
+        self.assertEqual(merger.deduplicate_rules(rules), keep)
+        self.assertEqual(merger.deduplicate_rules(keep), keep)
+
     def test_keyword_covers_full_domain_and_suffix_in_either_order(self):
         keyword = "DOMAIN-KEYWORD, TiKTok # keep"
         children = ["DOMAIN,p16-tiktokcdn-com.example", "DOMAIN-SUFFIX,TikTokCDN.com",
@@ -226,7 +276,10 @@ class MergeTests(unittest.TestCase):
                 "DOMAIN-WILDCARD,tik[tx]ok.example", "DOMAIN-WILDCARD,[tiktok].example",
                 "DOMAIN-WILDCARD,*.example # tiktok", "DOMAIN-WILDCARD,*.akamaized.net",
                 "DOMAIN-WILDCARD,*tiktok*.net,extended-matching"]
-        self.assertEqual(merger.deduplicate_rules(keep + keep), keep)
+        # Test each wildcard separately: some are covered by other wildcards here.
+        for wildcard in keep[2:]:
+            group = keep[:2] + [wildcard]
+            self.assertEqual(merger.deduplicate_rules(group + group), group)
         marked = "DOMAIN-KEYWORD,tiktok,extended-matching"
         self.assertEqual(merger.deduplicate_rules([keep[-1], marked]), [marked])
 

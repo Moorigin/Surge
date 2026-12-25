@@ -434,6 +434,59 @@ def wildcard_literals(pattern):
     return re.split(r"[*?]+", pattern)
 
 
+def wildcard_covers(parent, child):
+    """Prove that every string matched by child is also matched by parent."""
+    if parent == child:
+        return True
+    # Reject obvious mismatches cheaply. A single match never proves coverage.
+    if "[" not in child and not fnmatchcase(child.replace("*", "").replace("?", "a"), parent):
+        return False
+
+    def tokens(pattern):
+        # Collapse adjacent stars, leaving stars inside character classes alone.
+        return ["*" if t.startswith("*") else t for t in re.findall(r"\[[^\[\]]+\]|\*+|.", pattern)]
+
+    def expand(pattern, positions):
+        # '*' may consume nothing. Consecutive stars have already been collapsed.
+        return frozenset(positions | {i + 1 for i in positions if i < len(pattern) and pattern[i] == "*"})
+
+    def advance(pattern, positions, char):
+        following = set()
+        for i in positions:
+            if i == len(pattern):
+                continue
+            token = pattern[i]
+            if token == "*":
+                following.add(i)
+            elif token == "?" or token == char or (token.startswith("[") and fnmatchcase(char, token)):
+                following.add(i + 1)
+        return expand(pattern, following)
+
+    # Literals and class ranges change membership only at their endpoints or
+    # immediately after them. One representative per interval is sufficient.
+    alphabet = set(parent + child) | {"\0"}
+    if "[" in alphabet:
+        alphabet.update(chr(ord(c) + 1) for c in parent + child if ord(c) < sys.maxunicode)
+    broad, narrow = tokens(parent), tokens(child)
+    start = (expand(broad, {0}), expand(narrow, {0}))
+    pending, seen = [start], {start}
+    while pending:
+        left, right = pending.pop()
+        if len(narrow) in right and len(broad) not in left:
+            return False  # Found a match for the child alone.
+        for char in alphabet:
+            next_right = advance(narrow, right, char)
+            if not next_right:
+                continue
+            pair = (advance(broad, left, char), next_right)
+            if pair not in seen:
+                if len(seen) >= 4096:
+                    return False  # Keep the rule if the comparison becomes too complex.
+                seen.add(pair)
+                pending.append(pair)
+    return True
+
+
 def deduplicate_rules(rules):
     """Resolve equal matches, then drop covered domains and CIDRs in this region."""
     selected = {}
@@ -474,7 +527,7 @@ def deduplicate_rules(rules):
             selected[key] = (line, preferred)
 
     # Keywords match anywhere in the full name. Suffixes match complete labels.
-    wildcards = set()
+    wildcards = {}
     for line, (kind, value, flags) in domains.items():
         parts = wildcard_literals(value) if kind == "DOMAIN-WILDCARD" else (value,)
         if any(word in part and flags <= word_flags
@@ -498,12 +551,21 @@ def deduplicate_rules(rules):
         if kind == "DOMAIN-WILDCARD" and line in selected and "[^" not in value:
             # Use surviving patterns only. A leading ^ in a class is ambiguous
             # across glob dialects, so don't use such patterns to discard rules.
-            wildcards.add((value, flags))
+            wildcards[line] = (value, flags)
+
+    # Check later lines first so equivalent patterns keep the first original
+    # line. A removed rule cannot remove another rule or erase its own parent.
+    for line in reversed(list(wildcards)):
+        pattern, flags = wildcards[line]
+        if any(other != line and flags <= parent_flags and wildcard_covers(parent, pattern)
+               for other, (parent, parent_flags) in wildcards.items()):
+            del selected[line]
+            del wildcards[line]
 
     for line, (kind, host, flags) in domains.items():
         if line not in selected or kind == "DOMAIN-WILDCARD":
             continue
-        for pattern, pattern_flags in wildcards:
+        for pattern, pattern_flags in wildcards.values():
             if not flags <= pattern_flags:
                 continue
             # A suffix includes the apex AND arbitrary subdomains. After any
