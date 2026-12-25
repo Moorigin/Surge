@@ -226,6 +226,10 @@ custom_rules:
     - "DOMAIN-SUFFIX,comipo.app"
     - "DOMAIN-SUFFIX,vivionblue.com"
     - "DOMAIN-SUFFIX,vivion.jp"
+    # Melonbooks
+    - "DOMAIN-SUFFIX,melonbooks.co.jp"
+    - "DOMAIN-SUFFIX,melonbooks.info"
+    - "DOMAIN-WILDCARD,*melonbooks*.akamaized.net"
     # PandaTV
     - "DOMAIN-SUFFIX,pandalive.co.kr"
     - "DOMAIN-SUFFIX,plive.kr"
