@@ -270,6 +270,45 @@ class MergeTests(unittest.TestCase):
         self.assert_regional_domain_coverage("DOMAIN-KEYWORD,tiktok",
                                              ["DOMAIN-KEYWORD,tiktokcdn", "DOMAIN-KEYWORD,api.tiktok"])
 
+    def test_wildcard_covers_keywords_with_arbitrary_surrounding_text(self):
+        for pattern in ("*TiK*ToK*", "*tik?ok*", "*tik[st]ok*", "?*ikto*?", "?*?"):
+            parent = "DOMAIN-WILDCARD," + pattern + " # keep"
+            children = ["DOMAIN-KEYWORD,tiktok", "DOMAIN-KEYWORD,API.TikTokCDN"]
+            for lines in ([parent] + children, children + [parent]):
+                with self.subTest(lines=lines):
+                    self.assertEqual(merger.deduplicate_rules(lines), [parent])
+
+    def test_equivalent_keyword_and_wildcard_keep_only_wildcard(self):
+        wildcard = "DOMAIN-WILDCARD,*TikTok*"
+        keyword = "DOMAIN-KEYWORD,tiktok"
+        for pair in ([wildcard, keyword], [keyword, wildcard]):
+            rules = pair + ["DOMAIN-WILDCARD,*tiktok*.net", "DOMAIN-KEYWORD,tiktokcdn",
+                            "DOMAIN,api.tiktok.net", "DOMAIN-SUFFIX,tiktok.com"]
+            self.assertEqual(merger.deduplicate_rules(rules), [wildcard])
+
+    def test_wildcard_matching_word_alone_does_not_prove_coverage(self):
+        keyword = "DOMAIN-KEYWORD,tiktok"
+        for pattern in ("tik*tok", "*tik?ok", "tik?ok*", "*tik*tok*.net", "*tik[^a]ok*", "*tik?tok*"):
+            pair = [keyword, "DOMAIN-WILDCARD," + pattern]
+            with self.subTest(pair=pair):
+                self.assertEqual(merger.deduplicate_rules(pair), pair)
+
+    def test_wildcard_keyword_coverage_respects_literal_characters_and_flags(self):
+        wildcard = "DOMAIN-WILDCARD,*a?b*"
+        for word in ("a.b", "a*b", "a?b"):
+            keyword = "DOMAIN-KEYWORD," + word
+            marked = keyword + ",extended-matching"
+            stronger = wildcard + ",EXTENDED-MATCHING"
+            self.assertEqual(merger.deduplicate_rules([keyword, wildcard]), [wildcard])
+            self.assertEqual(merger.deduplicate_rules([marked, wildcard]), [marked, wildcard])
+            self.assertEqual(merger.deduplicate_rules([marked, stronger]), [stronger])
+        keep = ["DOMAIN-KEYWORD,a[b]c", "DOMAIN-WILDCARD,*a?c*"]
+        self.assertEqual(merger.deduplicate_rules(keep), keep)
+
+    def test_wildcard_keyword_coverage_is_regional_after_exclusions_and_optional(self):
+        self.assert_regional_domain_coverage("DOMAIN-WILDCARD,*tik*tok*", [
+            "DOMAIN-KEYWORD,tiktok", "DOMAIN-KEYWORD,tik-tok"])
+
     def test_keyword_covers_full_domain_and_suffix_in_either_order(self):
         keyword = "DOMAIN-KEYWORD, TiKTok # keep"
         children = ["DOMAIN,p16-tiktokcdn-com.example", "DOMAIN-SUFFIX,TikTokCDN.com",

@@ -181,6 +181,7 @@ sources:
 - `DOMAIN-SUFFIX,example.com` 按完整域名层级匹配，忽略域名末尾的点。它覆盖 `DOMAIN,example.com`、`DOMAIN,api.example.com` 和 `DOMAIN-SUFFIX,shop.example.com`，不会覆盖 `DOMAIN,notexample.com`。
 - `DOMAIN-KEYWORD,tiktok` 匹配域名中任意位置的连续文本。它覆盖 `DOMAIN,p16-tiktokcdn-com.example` 和 `DOMAIN-SUFFIX,tiktokcdn.com`。关键词中的点按字面匹配，包括末尾的点。
 - 同地区的 `DOMAIN-KEYWORD` 之间也按字面子串判断覆盖。例如，`tiktok` 覆盖 `tiktokcdn` 和 `api.tiktok`，但不覆盖 `tik-tok`。关键词中的 `*` 和 `?` 按普通字符处理。关键词和匹配参数等价时保留最先出现的原始规则。
+- 同地区的 `DOMAIN-WILDCARD` 能匹配包含某个关键词的所有域名时，会剔除对应的 `DOMAIN-KEYWORD`。例如，`*tik*tok*` 覆盖关键词 `tiktok`，而 `tik*tok` 无法匹配 `api.tiktok.com`，因此两条都保留。范围和参数等价时优先保留通配符规则，例如 `*tiktok*` 与关键词 `tiktok` 只保留前者。
 - `DOMAIN-WILDCARD` 的所有匹配结果都落在同地区的某条后缀规则内时，会剔除该通配符规则。例如，`DOMAIN-SUFFIX,example.com` 覆盖 `*.example.com` 和 `cdn-?.eu.example.com`。`*example.com` 还可能匹配 `notexample.com`，因此保留。
 - 通配符规则的固定片段完整包含同地区的关键词时也会剔除。例如，`DOMAIN-KEYWORD,tiktok` 覆盖 `DOMAIN-WILDCARD,*tiktok*.akamaized.net`。而 `tik*tok.example`、`tik?tok.example` 和 `tik[tx]ok.example` 都可能匹配不含 `tiktok` 的域名，因此保留。
 - 同地区的 `DOMAIN-WILDCARD` 之间也会检查完整覆盖。例如，`cdn-*.example.com` 覆盖 `cdn-?.example.com` 和 `cdn-[a-c].example.com`。`api*.example.com` 与 `*cdn.example.com` 仅部分重叠，两条均保留。范围及参数等价时保留最先出现的原始规则。遇到有歧义或过于复杂、无法确认覆盖的模式时，保留原规则。

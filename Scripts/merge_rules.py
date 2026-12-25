@@ -526,6 +526,16 @@ def deduplicate_rules(rules):
         if key not in selected or (preferred and not selected[key][1]):
             selected[key] = (line, preferred)
 
+    # A keyword permits arbitrary text on both sides. If only '?' precedes
+    # the first '*' and follows the last '*', these stars can absorb any
+    # extra prefix and suffix once the pattern matches the literal word.
+    # Check this direction first so equivalent *word* and word keep the glob.
+    keyword_patterns = [
+        (pattern, flags) for kind, pattern, flags in domains.values()
+        if kind == "DOMAIN-WILDCARD" and pattern.lstrip("?").startswith("*")
+        and pattern.rstrip("?").endswith("*") and "[^" not in pattern and wildcard_literals(pattern)
+    ]
+
     # Shorter keywords cover longer ones containing them. For equal words,
     # check more inclusive flags first. Stable ties preserve the first line.
     def keyword_priority(line):
@@ -535,7 +545,8 @@ def deduplicate_rules(rules):
     keywords = []
     for line in sorted(keyword_rules, key=keyword_priority):
         word, flags = keyword_rules[line]
-        if any(parent in word and flags <= parent_flags for parent, parent_flags in keywords):
+        if (any(parent in word and flags <= parent_flags for parent, parent_flags in keywords)
+                or any(flags <= params and fnmatchcase(word, pattern) for pattern, params in keyword_patterns)):
             del selected[line]
         else:
             keywords.append((word, flags))
