@@ -526,7 +526,29 @@ exclude:
     - "DOMAIN-KEYWORD,tiktok"
   # Ads 例外仅写域名。api.example.com 只排除自身，.api.example.com 同时排除子域名。
   # 仍被拦截的例外自动写入 Ads_Exclude.list。请使用 README 中的 AND / NOT 组合规则。
-  Ads: []
+  Ads:
+    - ".2144.cn"
+    - ".baidustatic.com"
+    - ".fengkongcloud.com"
+    - ".fxltsbl.com"
+    - ".id6.me"
+    - ".jiguang.cn"
+    - ".jpush.cn"
+    - ".juejin.cn"
+    - ".juejin.im"
+    - ".ksmobile.com"
+    - ".ludashi.com"
+    - ".meitustat.com"
+    - ".mobileservice.cn"
+    - ".mucfc.com"
+    - ".openinstall.io"
+    - ".pangolin-sdk-toutiao-b.com"
+    - ".pglstatp-toutiao.com"
+    - ".qwapi.com"
+    - ".szbdyd.com"
+    - ".volceapplog.com"
+    - ".xycdn.com"
+    - ".yunxinfw.com"
 
 options:
   exclude_subnets: [Mainland_China, Hong_Kong, Japan, United_States]  # 仅这些地区按地址范围扣除无参数的 CIDR 排除项
