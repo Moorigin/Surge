@@ -19,6 +19,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_COUNTS = "source-counts.json"
+ADS_AUTO_REPORT = "Ads_Auto_Exclude.json"
 BADGE_REGIONS = {
     "Mainland_China": ("中国大陆", "#b45309"),
     "Hong_Kong": ("香港", "#be3455"),
@@ -658,14 +659,57 @@ def read_source_counts(path):
     return counts
 
 
-def merge(root, cfg, *, source_counts=None):
+def comparable_domain(line, fmt):
+    """Return a canonical DOMAIN-SET key. A leading dot is part of the key."""
+    if fmt == "domain-set":
+        return line  # Already normalized by source_rules or custom_rules.
+    fields = rule_fields(line)
+    if len(fields) == 2 and fields[0] in {"DOMAIN", "DOMAIN-SUFFIX"}:
+        return domain_entry(fields)
+    return None
+
+
+def exclude_matching_ads(merged, regions):
+    """Remove equal matches only, before an Ads suffix can hide its children."""
+    index = {}
+    for (label, fmt), lines in merged.items():
+        if label in regions:
+            for line in lines:
+                key = comparable_domain(line, fmt)
+                if key is not None:
+                    index.setdefault(key, set()).add(label)
+
+    removed = set()
+    for fmt in OUTPUT_FORMATS:
+        target = ("Ads", fmt)
+        if target not in merged:
+            continue
+        kept = []
+        for line in merged[target]:
+            key = comparable_domain(line, fmt)
+            if key in index:
+                removed.add(key)
+            else:
+                kept.append(line)
+        merged[target] = kept
+
+    report = []
+    for key in sorted(removed):
+        rule = "DOMAIN-SUFFIX," + key[1:] if key.startswith(".") else "DOMAIN," + key
+        report.append({"domain": key, "regions": sorted(index[key]), "matched_rule": rule})
+    totals = {region: sum(region in index[key] for key in removed) for region in sorted(regions)}
+    print(f"[INFO] Ads auto exclusions: {len(report)} unique, by region: {totals}")
+    return report
+
+
+def merge(root, cfg, *, source_counts=None, auto_exclusions=None):
     check_fields(cfg, "config", {"sources", "custom_rules", "exclude", "options"})
     sources = cfg.get("sources")
     if not isinstance(sources, list) or not sources:
         raise ValueError("sources must be a non-empty list")
     options = cfg.get("options", {})
     switches = {"normalize_whitespace", "sort", "deduplicate", "delete_orphan_outputs"}
-    check_fields(options, "options", switches | {"exclude_subnets", "max_drop_percent"}, switches)
+    check_fields(options, "options", switches | {"exclude_subnets", "ads_auto_exclude", "max_drop_percent"}, switches)
     limit = drop_limit(options)
     previous = read_source_counts(root / "Rule" / SOURCE_COUNTS)
     normalize_ws = options.get("normalize_whitespace", True)
@@ -687,6 +731,11 @@ def merge(root, cfg, *, source_counts=None):
     ):
         raise ValueError("exclude_subnets must be a list of existing labels")
     custom = custom_rules(cfg, labels, normalize_ws)
+    regions = options.get("ads_auto_exclude", [])
+    if not isinstance(regions, list) or any(
+        not isinstance(label, str) or label not in labels or label == "Ads" for label in regions
+    ):
+        raise ValueError("ads_auto_exclude must be a list of existing labels other than Ads")
     for src, local_blocked in zip(sources, source_exclusions):
         label = src["label"]
         origin = src.get("url") or src["path"]
@@ -726,7 +775,8 @@ def merge(root, cfg, *, source_counts=None):
                 fmt = "rule-set" if "," in line else "domain-set"
                 merged.setdefault((label, fmt), []).append(line)
 
-    for (label, fmt), rules in merged.items():
+    def finalize(label, fmt):
+        rules = merged[label, fmt]
         if fmt == "rule-set" and label in subnet_labels:
             count = len(rules)
             rules = list(exclude_subnets(rules, blocked.get(label, set())))
@@ -734,6 +784,18 @@ def merge(root, cfg, *, source_counts=None):
         if options.get("deduplicate", True):
             rules = deduplicate_domains(rules) if fmt == "domain-set" else deduplicate_rules(rules)
         merged[label, fmt] = sorted(rules) if options.get("sort", False) else rules
+
+    # Only published regional conditions participate, regardless of source order.
+    for label, fmt in merged:
+        if label != "Ads":
+            finalize(label, fmt)
+    if regions:
+        report = exclude_matching_ads(merged, set(regions))
+        if auto_exclusions is not None:
+            auto_exclusions.extend(report)
+    for fmt in OUTPUT_FORMATS:
+        if ("Ads", fmt) in merged:
+            finalize("Ads", fmt)
     if ADS in merged:
         # Source-local exclusions must not exempt matches from other sources.
         merged[ADS_EXCLUDE] = ads_exceptions(merged[ADS], blocked.get("Ads", ()))
@@ -752,7 +814,7 @@ def output_path(directory, label, fmt):
     return folder / f"{label}.list"
 
 
-def publish(directory, merged, options):
+def publish(directory, merged, options, *, auto_exclusions=()):
     changes = {}
     for (label, fmt), rules in merged.items():
         path = output_path(directory, label, fmt)
@@ -776,6 +838,16 @@ def publish(directory, merged, options):
             f"# generated: {stamp}\n" + note + "\n".join(rules) + "\n"
         )
         print(f"[INFO] {label} {fmt}: {before} -> {after} rules")
+
+    # Clear stale matches when the feature is disabled, even if orphan lists are retained.
+    report_path = directory / ADS_AUTO_REPORT
+    if options.get("ads_auto_exclude") or report_path.exists():
+        count = len(auto_exclusions)
+        report = json.dumps({"count": count, "rules": auto_exclusions}, ensure_ascii=False, indent=2) + "\n"
+        badge = directory / "badges" / "Ads_Auto_Exclude.svg"
+        for path, content in ((report_path, report), (badge, badge_svg("广告自动排除", f"{count:,}", "#475569"))):
+            if not path.exists() or path.read_text(encoding="utf-8") != content:
+                changes[path] = content
 
     # Validate the entire batch before staging files on the destination filesystem.
     directory.mkdir(parents=True, exist_ok=True)
@@ -852,8 +924,9 @@ def main(root=ROOT):
     cfg = yaml.load((root / "Config/rule-sources.yaml").read_text(encoding="utf-8"), Loader=ConfigLoader)
     directory = root / "Rule"
     counts = {}
-    merged = merge(root, cfg, source_counts=counts)
-    publish(directory, merged, cfg.get("options", {}))
+    auto_exclusions = []
+    merged = merge(root, cfg, source_counts=counts, auto_exclusions=auto_exclusions)
+    publish(directory, merged, cfg.get("options", {}), auto_exclusions=auto_exclusions)
     update_badges(directory)
 
     # Advance the baseline only after the entire batch succeeds, even if

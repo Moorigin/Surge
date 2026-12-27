@@ -18,6 +18,7 @@
 ![美国域名数](Rule/badges/Domain_Set_United_States.svg)
 [![广告域名数](Rule/badges/Domain_Set_Ads.svg)](Rule/Domain_Set/Ads.list)
 [![广告例外数](Rule/badges/Domain_Set_Ads_Exclude.svg)](Rule/Domain_Set/Ads_Exclude.list)
+[![广告自动排除数](Rule/badges/Ads_Auto_Exclude.svg)](Rule/Ads_Auto_Exclude.json)
 
 本仓库将上游规则和自定义规则按地区合并，生成可供 Surge 订阅的 `.list` 文件。每个地区可以单独订阅，使用哪个策略由你的 Surge 配置决定。
 
@@ -61,6 +62,31 @@ Ads 合并以下两个来源，统一去重、排序，并按来源分别检查�
 
 按 [Surge 域名集格式](https://manual.nssurge.com/rules/domain.html)，`example.com` 只匹配该域名，`.example.com` 匹配域名本身和所有子域名。同一订阅内忽略大小写、去掉末尾的点并去重。例如 `.example.com` 覆盖 `example.com`、`a.example.com` 和 `.a.example.com`，保留 `notexample.com`。两个订阅独立去重，跨地区也互不影响。
 
+#### Ads 自动排除与地区规则完全重叠的条目
+
+在 [Config/rule-sources.yaml](Config/rule-sources.yaml) 现有的 `options` 下设置参与检查的地区。当前已启用中国大陆、香港、日本和美国。只检查日本和美国时改为 `[Japan, United_States]`。设为 `[]` 或省略该项即可关闭。
+
+```yaml
+options:
+  ads_auto_exclude: [Mainland_China, Hong_Kong, Japan, United_States]
+```
+
+每次合并先应用手动排除，完成各地区的内部去重，再用保留下来的地区规则检查 Ads。只比较无附加参数的 `DOMAIN`、`DOMAIN-SUFFIX` 及对应的 DOMAIN-SET 条目，忽略大小写和域名末尾的点。上游与自定义规则都参与。关键词、通配符、带 `extended-matching` 的规则和非域名规则均跳过。
+
+| 地区规则 | Ads 条目 | 处理结果 |
+| --- | --- | --- |
+| `DOMAIN,api.example.com` | `api.example.com` | 精确匹配范围相同，移除 Ads 条目 |
+| `DOMAIN-SUFFIX,example.com` 或 `.example.com` | `.example.com` | 后缀范围相同，移除 Ads 条目 |
+| `DOMAIN-SUFFIX,example.com` | `.ads.example.com` | 保留子域名拦截 |
+| `DOMAIN,example.com` | `.example.com` | 精确域名和后缀范围不同，保留 |
+| `DOMAIN-SUFFIX,example.com` | `example.com` | 精确域名和后缀范围不同，保留 |
+
+**自动排除只移除 Ads 中范围相同的条目**，地区订阅保持不变。处理顺序在 Ads 内部去重之前。例如，移除 `.example.com` 后，独立列出的 `.ads.example.com` 仍会拦截。反过来，若仍有更宽的 Ads 后缀覆盖该域名，它仍可能被拦截。需要跳过整个域名及其子域名时，请使用下方的手动例外。
+
+自动排除不会写入 `exclude.Ads` 或 `Ads_Exclude.list`。当所有选定地区都不再提供相同规则时，若 Ads 仍提供该条目且没有手动排除，下一次成功合并会恢复拦截。无需修改 Surge 组合规则。
+
+点击顶部的“广告自动排除”徽章查看 [自动排除明细](Rule/Ads_Auto_Exclude.json)。每个条目记录域名写法、全部命中地区和对应的标准规则。同一条目命中多个地区只计一次。该文件用于核对，无需订阅。Action 日志中搜索 `Ads auto exclusions` 可查看总数和各地区数量。
+
 #### Ads 自定义规则和排除规则
 
 在 [Config/rule-sources.yaml](Config/rule-sources.yaml) 中找到 `custom_rules` 和 `exclude` 下的 `Ads: []`，按需替换对应的空列表。保留其他标签，不要重复添加顶层键。下例使用示例域名，请换成实际域名。
@@ -87,7 +113,7 @@ exclude:
 | `pay.tracker.example.com`、`img.pay.tracker.example.com` | 后缀例外，继续分流 |
 | `tracker.example.com`、`other.tracker.example.com` | 继续拦截 |
 
-Action 先从 Ads 上游和自定义规则中移除与排除项完全相同的条目，再合并去重。只有仍与 Ads 拦截范围重叠的域名例外才写入 `Ads_Exclude.list`，并合并被上级例外覆盖的子项。因此例外数可能少于配置条数。`Ads_Exclude` 由脚本生成，无需在 `sources` 中添加。
+手动排除优先于自动排除。完成自动排除和 Ads 去重后，只有仍与拦截范围重叠的手动域名例外才写入 `Ads_Exclude.list`，并合并被上级例外覆盖的子项。因此例外数可能少于配置条数。`Ads_Exclude` 由脚本生成，无需在 `sources` 中添加。
 
 **清空例外**时，将 `exclude` 下的 Ads 恢复为 `Ads: []`。没有生效的例外时，Action 仍会发布 `Ads_Exclude.list`，用一个 [保留的 .invalid 域名](https://www.rfc-editor.org/rfc/rfc6761.html#section-6.4) 作精确占位，避免空文件并替换旧例外。占位项不匹配 Ads，文件头和徽章均计为 0。无需更改上面的逻辑规则。
 
@@ -258,6 +284,7 @@ RULE-SET 默认按规整空白后的**整条规则精确匹配**，区分大小�
 | `sort` | `true` | 按规则文本排序。关闭后按来源顺序合并，再追加自定义规则。 |
 | `deduplicate` | `true` | 仅在同一地区内去重，并剔除被覆盖的域名规则和 IPv4、IPv6 子网。设为 `false` 时关闭上述处理。 |
 | `exclude_subnets` | `[Mainland_China, Hong_Kong, Japan, United_States]` | 指定启用地区级网段排除的地区。省略或设为 `[]` 时只做精确匹配。 |
+| `ads_auto_exclude` | `[Mainland_China, Hong_Kong, Japan, United_States]` | 仅从 Ads 中移除与所选地区匹配范围相同的域名条目。填写已声明的地区标签，不可包含 Ads。省略或设为 `[]` 时关闭。 |
 | `normalize_whitespace` | `true` | 合并连续空白，去掉首尾空白。 |
 | `max_drop_percent` | `30` | 同一地区内，任一上游来源的有效规则数比上次成功发布减少超过 30% 时，停止整批发布。恰好减少 30% 可以发布。省略时默认 30%。 |
 | `delete_orphan_outputs` | `false` | 某地区或类型不再配置时默认保留原文件，设为 `true` 可清理两个目录中的旧订阅。 |
@@ -284,7 +311,7 @@ IPv4 和 IPv6 网段分别检查。例如，同一地区已有 `IP-CIDR,192.0.2.
 
 ### 5. 按上游来源防误删
 
-脚本逐一检查 `sources` 中的 URL 和本地文件。每个地区单独计算，比较的是同一来源经过解析和 `allow_types` 筛选后的有效规则条数。计数发生在排除、网段拆分和去重之前。**增删 `custom_rules` 不计入降幅**，调整 `exclude` 也不影响上游计数。
+脚本逐一检查 `sources` 中的 URL 和本地文件。每个地区单独计算，比较的是同一来源经过解析和 `allow_types` 筛选后的有效规则条数。计数发生在排除、网段拆分和去重之前。**增删 `custom_rules` 不计入降幅**，手动排除和 Ads 自动排除也不影响上游计数。
 
 | 上次成功时 | 本次 | 结果 |
 | ---: | ---: | --- |
@@ -297,7 +324,7 @@ IPv4 和 IPv6 网段分别检查。例如，同一地区已有 `IP-CIDR,192.0.2.
 
 ## GitHub Actions 自动更新
 
-顶部的状态徽章显示 `main` 分支的工作流状态。两排徽章分别统计 RULE-SET 和 DOMAIN-SET 的实际条数。最后更新时间取各地区和广告订阅中最近一次规则变更的北京时间，检查后内容未变时保留原时间。
+顶部的状态徽章显示 `main` 分支的工作流状态。订阅徽章统计各文件的实际规则数。“广告例外”统计仍参与组合规则的手动例外，“广告自动排除”统计本次因范围完全相同而移除的条目数。最后更新时间取各地区和广告订阅中最近一次规则变更的北京时间，检查后内容未变时保留原时间。
 
 [Merge Surge Rules](https://github.com/Moorigin/Surge/actions/workflows/merge-surge-rules.yml) 支持三种触发方式。
 
@@ -310,7 +337,7 @@ IPv4 和 IPv6 网段分别检查。例如，同一地区已有 `IP-CIDR,192.0.2.
 如果只更新了 `path` 指向的本地规则文件，可以手动运行工作流立即合并，或等待下次定时任务。
 
 1. 工作流使用 Python 3.11 和 PyYAML，先运行**单元测试**，再读取各来源。遇到网络错误时，首次请求失败后最多重试 3 次。
-2. 脚本逐个检查上游来源的有效规则数量，校验通过后按地区合并来源与自定义规则，应用排除、去重和排序。
+2. 脚本逐个检查上游来源的有效规则数量。校验通过后，先合并各地区规则，再执行 Ads 自动排除、去重和排序，同步更新排除明细与徽章。
 3. 全部校验通过后，只有 `Rule/` 内容发生变化才会**自动提交并推送**。成功后上传两种类型的订阅文件，测试、合并或推送失败时跳过上传。订阅链接指向 `main` 分支，更新后无需更换地址。
 
 同一分支的工作流串行执行，正在运行的任务会继续完成。队列只保留最新的待运行任务，轮到它时检出该分支的最新版本，包含上一轮发布结果。不同分支互不阻塞。

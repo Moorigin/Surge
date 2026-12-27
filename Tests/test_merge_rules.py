@@ -1018,6 +1018,106 @@ class MergeTests(unittest.TestCase):
     def domain_lines(path):
         return [line for line in path.read_text().splitlines() if line and not line.startswith("#")]
 
+    def auto_report(self):
+        return json.loads((self.out / "Ads_Auto_Exclude.json").read_text())
+
+    def test_ads_auto_removes_only_equal_entries_before_ads_dedup(self):
+        self.setup_ads([".EXAMPLE.org", ".ads.example.org", "api.example.org",
+                        "0.example", ".1.example", "site.net", ".example.net", "other.test"])
+        self.cfg["sources"].reverse()  # Ads may be listed before the regional feeds.
+        self.cfg["custom_rules"] = {"A": ["DOMAIN-SUFFIX,Example.Org. # note",
+                                           "DOMAIN-SUFFIX,site.net", "DOMAIN,api.example.net"]}
+        self.cfg["options"] = {"ads_auto_exclude": ["A"]}
+        self.build()
+        self.assertEqual(self.domain_lines(self.ads), [".ads.example.org", "api.example.org",
+                         ".1.example", "site.net", ".example.net", "other.test"])
+        self.assertEqual(self.auto_report(), {"count": 2, "rules": [
+            {"domain": ".example.org", "regions": ["A"], "matched_rule": "DOMAIN-SUFFIX,example.org"},
+            {"domain": "0.example", "regions": ["A"], "matched_rule": "DOMAIN,0.example"}]})
+        self.assertIn("# count: 0", self.exceptions.read_text())
+        self.assertIn("广告自动排除 2", (self.out / "badges/Ads_Auto_Exclude.svg").read_text())
+        self.assertIn("DOMAIN-SUFFIX,Example.Org.", self.a.read_text())
+        counts = json.loads((self.out / merger.SOURCE_COUNTS).read_text())
+        self.assertEqual(counts["Ads"]["ads.list"]["count"], 8)
+
+    def test_ads_auto_matches_regional_domain_sets_and_counts_once_per_key(self):
+        self.setup_ads(["0.example", "0.example", ".cdn.test", "keep.test"])
+        (self.root / "more.conf").write_text("0.example\n.cdn.test\n")
+        self.cfg["sources"].append({"label": "B", "path": "more.conf"})
+        self.cfg["custom_rules"] = {"A": ["0.example"], "Ads": ["DOMAIN,0.example", "DOMAIN,extra.test"]}
+        self.cfg["options"] = {"ads_auto_exclude": ["B", "A", "B"], "deduplicate": False}
+        self.build()
+        self.assertEqual(self.domain_lines(self.ads), ["keep.test"])
+        self.assertEqual(self.domain_lines(self.out / "Ads.list"), ["DOMAIN,extra.test"])
+        self.assertEqual(self.auto_report(), {"count": 2, "rules": [
+            {"domain": ".cdn.test", "regions": ["B"], "matched_rule": "DOMAIN-SUFFIX,cdn.test"},
+            {"domain": "0.example", "regions": ["A", "B"], "matched_rule": "DOMAIN,0.example"}]})
+        self.assertEqual(self.domain_lines(self.out / "Domain_Set/B.list"), ["0.example", ".cdn.test"])
+        self.cfg["options"]["ads_auto_exclude"] = ["A"]
+        self.build()
+        self.assertEqual(self.domain_lines(self.ads), [".cdn.test", "keep.test"])
+        self.assertEqual(self.auto_report()["rules"][0]["regions"], ["A"])
+
+    def test_ads_auto_ignores_flags_patterns_and_removed_regional_rules(self):
+        entries = ["api.test", ".img.test", "abc.example", ".child.foo.test",
+                   "0.example", "1.example", "2.example"]
+        self.setup_ads(entries)
+        self.cfg["custom_rules"] = {
+            "A": ["DOMAIN,api.test,extended-matching", "DOMAIN-SUFFIX,img.test,extended-matching",
+                  "DOMAIN-KEYWORD,abc", "DOMAIN-WILDCARD,abc.example",
+                  "DOMAIN-SUFFIX,foo.test", "DOMAIN-SUFFIX,child.foo.test"],
+            "Ads": ["DOMAIN,2.example,extended-matching", "DOMAIN-KEYWORD,abc",
+                    "DOMAIN-WILDCARD,1.example", "IP-ASN,64500"],
+        }
+        self.cfg["sources"][0]["exclude"] = ["DOMAIN,0.example"]
+        self.cfg["exclude"] = {"A": ["DOMAIN,1.example"]}
+        self.cfg["options"] = {"ads_auto_exclude": ["A"]}
+        self.build()
+        self.assertEqual(self.domain_lines(self.ads), entries[:-1])
+        self.assertEqual(self.domain_lines(self.out / "Ads.list"), self.cfg["custom_rules"]["Ads"])
+        self.assertEqual([r["domain"] for r in self.auto_report()["rules"]], ["2.example"])
+
+    def test_ads_auto_manual_priority_recovery_and_disable(self):
+        self.setup_ads([".root.test", "a.root.test", "3.example", "keep.example"])
+        self.cfg["custom_rules"] = {"A": ["DOMAIN-SUFFIX,root.test"], "Ads": ["2.example"]}
+        self.cfg["exclude"] = {"Ads": [".root.test"]}
+        self.build()
+        self.assertIn("3.example", self.domain_lines(self.ads))
+        self.cfg["options"] = {"ads_auto_exclude": ["A"]}
+        self.build()
+        self.assertEqual(self.domain_lines(self.exceptions), [".root.test"])
+        self.assertEqual([r["domain"] for r in self.auto_report()["rules"]], ["2.example", "3.example"])
+        self.cfg["exclude"]["A"] = ["DOMAIN,3.example"]
+        self.build()
+        self.assertIn("3.example", self.domain_lines(self.ads))
+        self.assertEqual(self.auto_report()["count"], 1)
+        self.cfg["options"]["ads_auto_exclude"] = []
+        self.build()
+        self.assertIn("2.example", self.domain_lines(self.ads))
+        self.assertEqual(self.auto_report(), {"count": 0, "rules": []})
+        self.assertIn("广告自动排除 0", (self.out / "badges/Ads_Auto_Exclude.svg").read_text())
+        self.assertEqual(self.domain_lines(self.exceptions), [".root.test"])
+
+    def test_ads_auto_bad_options_fail_before_download(self):
+        self.setup_ads([".foo.example"])
+        self.cfg["sources"].append({"label": "B", "url": "https://example.org/feed"})
+        for bad in ("A", ["Ads"], ["missing"], [None], True, None):
+            self.cfg["options"] = {"ads_auto_exclude": bad}
+            with self.subTest(bad=bad), patch.object(merger, "fetch_url") as fetch:
+                with self.assertRaisesRegex(ValueError, "ads_auto_exclude"):
+                    self.build()
+                fetch.assert_not_called()
+
+    def test_ads_auto_empty_subscription_preserves_report_and_previous_outputs(self):
+        self.setup_ads(["0.example", "new.test"])
+        self.cfg["options"] = {"ads_auto_exclude": ["A"]}
+        self.build()
+        before = {p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()}
+        self.cfg["custom_rules"] = {"A": ["DOMAIN,new.test"]}
+        with self.assertRaisesRegex(ValueError, "Ads domain-set: empty subscription"):
+            self.build()
+        self.assertEqual(before, {p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()})
+
     def test_ads_exception_matching_and_independent_source_counts(self):
         self.setup_ads([".example.com", "api.example.com", ".pay.example.com", ".tracker.net",
                         "removed.test", ".otherexample.org"])
