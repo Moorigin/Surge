@@ -155,5 +155,7 @@
       ],
       "matched_rule": "DOMAIN-SUFFIX,yunxinfw.com"
     }
-  ]
+  ],
+  "exception_count": 0,
+  "exceptions": []
 }
