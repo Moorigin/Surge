@@ -1,0 +1,6 @@
+# label: Ads_Exclude
+# count: 0
+# build: merge_rules.py
+# generated: 2026-12-27T10:45:39.046458Z
+# No active exceptions. Reserved .invalid placeholder only.
+empty-ads-exclude.invalid

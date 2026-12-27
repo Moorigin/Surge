@@ -19,11 +19,11 @@
   },
   "Mainland_China": {
     "https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/non_ip/domestic.conf": {
-      "count": 883,
+      "count": 928,
       "format": "rule-set"
     },
     "https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/non_ip/domestic_cdn.conf": {
-      "count": 46,
+      "count": 140,
       "format": "rule-set"
     },
     "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/115/115.list": {
