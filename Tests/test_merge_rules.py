@@ -13,6 +13,10 @@ import yaml
 from Scripts import merge_rules as merger
 
 
+def parsed_lines(text, src, normalize_ws):
+    return merger.source_rules(text, src, normalize_ws)[1]
+
+
 class MergeTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -21,6 +25,7 @@ class MergeTests(unittest.TestCase):
         (self.root / "Config").mkdir()
         self.out = self.root / "Rule"
         self.a = self.out / "A.list"
+        self.domains = self.out / "Domain_Set/A.list"
         self.rules = [f"DOMAIN,{i}.example" for i in range(5)]
         self.source = self.root / "input.list"
         self.source.write_text("\n".join(self.rules))
@@ -608,7 +613,7 @@ class MergeTests(unittest.TestCase):
                      "DOMAIN,a.example,no-resolve", "DOMAIN-SUFFIX,foo..bar", "DEST-PORT,70000"]:
             with self.subTest(line=line):
                 self.source.write_text("# first\nDOMAIN,ok.example\n" + line)
-                with self.assertRaisesRegex(ValueError, r"A .*input.list.*list line 3"):
+                with self.assertRaisesRegex(ValueError, r"A .*input.list.*line 3"):
                     self.build()
                 self.source.write_text("\n".join(self.rules))
                 self.cfg["custom_rules"] = {"A": [line]}
@@ -617,18 +622,18 @@ class MergeTests(unittest.TestCase):
                 del self.cfg["custom_rules"]
                 self.assertEqual(self.a.read_bytes(), before)
 
-    def test_conf_checks_original_line_after_removing_policy(self):
-        with self.assertRaisesRegex(ValueError, "conf line 3"):
-            merger.source_rules("[Rule]\n# note\nIP-ASN,invalid,Proxy", {"format": "conf"}, True)
+    def test_conf_checks_original_line_and_rejects_policy(self):
+        with self.assertRaisesRegex(ValueError, "line 3"):
+            parsed_lines("\n# note\nIP-ASN,64500,Proxy", {"path": "file.conf"}, True)
         rules = ["IP-CIDR,192.0.2.3", "IP-CIDR6,2001:db8::2", "IP-ASN,AS6949",
                  "GEOIP,unknown", "IP-ASN,UNKNOWN", "DEST-PORT,80-81", "SRC-PORT,>=50000"]
-        self.assertEqual(merger.source_rules("\n".join(rules), {"format": "conf"}, True), rules)
+        self.assertEqual(parsed_lines("\n".join(rules), {"path": "file.conf"}, True), rules)
 
     def test_list_preserves_quoted_regex_and_removes_repeated_flags(self):
         regex = 'URL-REGEX,"https://host.example/a{1,3}  # x"'
         text = regex + " # note\nIP-ASN,AS6949,NO-RESOLVE,no-resolve // keep"
         src = {"trim_inline_comments": True, "no_resolve": True}
-        self.assertEqual(merger.source_rules(text, src, True), [regex, "IP-ASN,AS6949,NO-RESOLVE // keep"])
+        self.assertEqual(parsed_lines(text, src, True), [regex, "IP-ASN,AS6949,NO-RESOLVE"])
 
     def test_default_allows_exactly_thirty_percent_and_preserves_failed_baseline(self):
         ten = [f"DOMAIN,{i}.example" for i in range(10)]
@@ -663,13 +668,13 @@ class MergeTests(unittest.TestCase):
         self.cfg["custom_rules"] = {"A": [f"DOMAIN,custom{i}.test" for i in range(50)]}
         self.build()
         baseline = self.out / merger.SOURCE_COUNTS
-        self.assertEqual(json.loads(baseline.read_text()), {"A": {"input.list": 5}})
+        self.assertEqual(json.loads(baseline.read_text()), {"A": {"input.list": {"format": "rule-set", "count": 5}}})
         self.cfg["custom_rules"] = {"A": []}
         self.cfg["sources"][0]["exclude"] = self.rules[:2]
         self.cfg["exclude"] = {"A": self.rules[2:4]}
         self.build()
         self.assertEqual(self.a.read_text().splitlines()[4:], self.rules[4:])
-        self.assertEqual(json.loads(baseline.read_text()), {"A": {"input.list": 5}})
+        self.assertEqual(json.loads(baseline.read_text()), {"A": {"input.list": {"format": "rule-set", "count": 5}}})
 
     def test_unchanged_output_still_records_new_counts(self):
         before = self.a.read_bytes()
@@ -690,7 +695,7 @@ class MergeTests(unittest.TestCase):
         self.cfg["sources"].pop(0)
         self.build()
         self.assertEqual(json.loads((self.out / merger.SOURCE_COUNTS).read_text()),
-                         {"A": {"other.list": 1}})
+                         {"A": {"other.list": {"format": "rule-set", "count": 1}}})
 
     @patch("Scripts.merge_rules.fetch_url")
     def test_same_url_has_separate_baselines_by_region_and_selection(self, fetch):
@@ -705,8 +710,8 @@ class MergeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"B .*feeds.list.*GEOIP.*2 -> 1"):
             self.build()
         counts = json.loads((self.out / merger.SOURCE_COUNTS).read_text())
-        self.assertEqual(list(counts["A"].values()), [5])
-        self.assertEqual(sorted(counts["B"].values()), [2, 7])
+        self.assertEqual([v["count"] for v in counts["A"].values()], [5])
+        self.assertEqual(sorted(v["count"] for v in counts["B"].values()), [2, 7])
 
     def test_invalid_baseline_never_resets_protection_silently(self):
         baseline = self.out / merger.SOURCE_COUNTS
@@ -736,30 +741,30 @@ class MergeTests(unittest.TestCase):
             self.build()
         self.assertEqual(self.a.read_bytes(), before)
 
-    def test_remote_txt_detects_extension_and_converts_cidrs(self):
+    def test_remote_txt_converts_cidrs(self):
         src = {"url": "https://example.org/CN.TXT?raw=1#latest"}
         text = ("\ufeff# routes\r\n; comment\r\n// comment\r\n\r\n"
                 "  1.0.1.0/24  # network\r\n2001:0db8::/32 ; ipv6\n1.2.3.4/32")
-        self.assertEqual(merger.source_rules(text, src, True), [
+        self.assertEqual(parsed_lines(text, src, True), [
             "IP-CIDR,1.0.1.0/24", "IP-CIDR6,2001:db8::/32", "IP-CIDR,1.2.3.4/32"])
         src["allow_types"] = ["IP-CIDR6"]
-        self.assertEqual(merger.source_rules(text, src, True), ["IP-CIDR6,2001:db8::/32"])
+        self.assertEqual(parsed_lines(text, src, True), ["IP-CIDR6,2001:db8::/32"])
 
     def test_txt_no_resolve_is_opt_in_for_both_ip_versions(self):
         text = "1.0.1.0/24 # IPv4\n2001:db8::/32"
         plain = ["IP-CIDR,1.0.1.0/24", "IP-CIDR6,2001:db8::/32"]
-        for src in ({"url": "https://example.org/ranges.txt?v=1"}, {"format": "txt"}):
+        for src in ({"url": "https://example.org/ranges.txt?v=1"}, {"format": "rule-set"}):
             with self.subTest(src=src):
-                self.assertEqual(merger.source_rules(text, src, True), plain)
-                self.assertEqual(merger.source_rules(text, dict(src, no_resolve=False), True), plain)
-                self.assertEqual(merger.source_rules(text, dict(src, no_resolve=True), True),
+                self.assertEqual(parsed_lines(text, src, True), plain)
+                self.assertEqual(parsed_lines(text, dict(src, no_resolve=False), True), plain)
+                self.assertEqual(parsed_lines(text, dict(src, no_resolve=True), True),
                                  [rule + ",no-resolve" for rule in plain])
 
     def test_no_resolve_requires_boolean(self):
-        for fmt in ("list", "conf", "txt"):
+        for fmt in ("auto", "rule-set", "domain-set"):
             for value in ("false", "true", 0, 1, None):
                 with self.subTest(fmt=fmt, value=value), self.assertRaisesRegex(ValueError, "no_resolve"):
-                    merger.source_rules("1.0.1.0/24", {"format": fmt, "no_resolve": value}, True)
+                    parsed_lines("1.0.1.0/24", {"format": fmt, "no_resolve": value}, True)
 
     def test_no_resolve_for_ip_rules_in_lists_and_confs(self):
         ip_rules = ["IP-CIDR,192.0.2.0/24", "IP-CIDR6,2001:db8::/32", "IP-ASN,12345", "GEOIP,CN"]
@@ -773,13 +778,13 @@ class MergeTests(unittest.TestCase):
                 disabled = dict(src, no_resolve=False)
                 unmarked = ip_rules + ["IP-CIDR,198.51.100.0/24",
                                        "IP-CIDR6,2001:db8:1::/48,extended-matching"] + unchanged[2:]
-                self.assertEqual(merger.source_rules(text, disabled, True), unmarked)
-                self.assertEqual(merger.source_rules(text, src, True), unmarked)
+                self.assertEqual(parsed_lines(text, disabled, True), unmarked)
+                self.assertEqual(parsed_lines(text, src, True), unmarked)
                 enabled = dict(src, no_resolve=True)
-                result = merger.source_rules(text, enabled, True)
+                result = parsed_lines(text, enabled, True)
                 self.assertEqual(result, [r + ",no-resolve" for r in ip_rules] + unchanged)
-                self.assertEqual(merger.source_rules("\n".join(result), enabled, True), result)
-                self.assertEqual(merger.source_rules("\n".join(result), disabled, True), unmarked)
+                self.assertEqual(parsed_lines("\n".join(result), enabled, True), result)
+                self.assertEqual(parsed_lines("\n".join(result), disabled, True), unmarked)
 
     def test_false_removes_only_no_resolve_flags_and_keeps_comments(self):
         src = {"path": "a.list", "no_resolve": False}
@@ -789,23 +794,23 @@ class MergeTests(unittest.TestCase):
         expected = ["IP-CIDR,192.0.2.0/24,extended-matching # no-resolve",
                     "IP-CIDR6,2001:db8::/32 // kept",
                     "IP-ASN,12345", "GEOIP,CN", "DOMAIN,no-resolve.example"]
-        self.assertEqual(merger.source_rules(text, src, True), expected)
-        self.assertEqual(merger.source_rules("\n".join(expected), src, True), expected)
+        self.assertEqual(parsed_lines(text, src, True), expected)
+        self.assertEqual(parsed_lines("\n".join(expected), src, True), expected)
 
     def test_geoip_and_asn_flags_preserve_comments_and_other_parameters(self):
         text = "GEOIP,HK, NO-RESOLVE ,extended-matching # keep\nIP-ASN,64500 // no-resolve"
         enabled = {"path": "input.list", "no_resolve": True}
-        marked = merger.source_rules(text, enabled, True)
+        marked = parsed_lines(text, enabled, True)
         self.assertEqual(marked, ["GEOIP,HK, NO-RESOLVE ,extended-matching # keep",
                                   "IP-ASN,64500,no-resolve // no-resolve"])
-        self.assertEqual(merger.source_rules("\n".join(marked), {"path": "input.list"}, True),
+        self.assertEqual(parsed_lines("\n".join(marked), {"path": "input.list"}, True),
                          ["GEOIP,HK,extended-matching # keep", "IP-ASN,64500 // no-resolve"])
 
     def test_geoip_and_asn_source_flags_before_exclusions_and_dedup(self):
         (self.root / "profile.conf").write_text(
-            "[Rule]\nGEOIP,CN,Proxy,no-resolve\nIP-ASN,64500,Proxy\n"
-            "IP-ASN,64500,Proxy,no-resolve\nGEOIP,JP,DIRECT\n")
-        src = {"path": "profile.conf", "policies": ["Proxy"]}
+            "GEOIP,CN,no-resolve\nIP-ASN,64500\n"
+            "IP-ASN,64500,no-resolve\n")
+        src = {"path": "profile.conf"}
         self.cfg["sources"].extend([
             dict(src, label="A", no_resolve=False, exclude=["IP-ASN,64500"]),
             dict(src, label="B", no_resolve=True),
@@ -823,8 +828,8 @@ class MergeTests(unittest.TestCase):
         plain = "IP-CIDR,192.0.2.0/24"
         marked = plain + ",no-resolve"
         (self.root / "cn.conf").write_text(
-            "[Rule]\nIP-CIDR,192.0.2.0/24,Proxy,no-resolve\n"
-            "IP-CIDR6,2001:db8::/32,Proxy,no-resolve\n")
+            "IP-CIDR,192.0.2.0/24,no-resolve\n"
+            "IP-CIDR6,2001:db8::/32,no-resolve\n")
         (self.root / "cn.list").write_text(marked + "\n" + plain)
         self.cfg["sources"].extend([
             {"label": "A", "path": "cn.conf", "no_resolve": False,
@@ -846,25 +851,25 @@ class MergeTests(unittest.TestCase):
         text = ("IP-CIDR,192.0.2.0/24 # no-resolve\n"
                 "IP-CIDR6,2001:db8::/32, NO-RESOLVE ,extended-matching // keep\n"
                 "IP-CIDR,198.51.100.0/24,extended-matching")
-        self.assertEqual(merger.source_rules(text, src, True), [
+        self.assertEqual(parsed_lines(text, src, True), [
             "IP-CIDR,192.0.2.0/24,no-resolve # no-resolve",
             "IP-CIDR6,2001:db8::/32, NO-RESOLVE ,extended-matching // keep",
             "IP-CIDR,198.51.100.0/24,extended-matching,no-resolve"])
 
-    def test_profile_no_resolve_after_policy_selection_and_before_exclusions(self):
+    def test_conf_no_resolve_before_exclusions(self):
         (self.root / "profile.conf").write_text(
-            "[Rule]\nIP-CIDR,192.0.2.0/24,Proxy\nIP-CIDR6,2001:db8::/32,Proxy,NO-RESOLVE\n"
-            "IP-CIDR,198.51.100.0/24,DIRECT\nIP-CIDR,203.0.113.0/24,Proxy\n")
+            "IP-CIDR,192.0.2.0/24\nIP-CIDR6,2001:db8::/32,NO-RESOLVE\n"
+            "IP-CIDR,203.0.113.0/24\n")
         (self.root / "extra.list").write_text(
             "IP-CIDR,203.0.113.0/24,no-resolve\nIP-CIDR,192.0.2.0/24\n")
         self.cfg["sources"].extend([
-            {"label": "A", "path": "profile.conf", "policies": ["Proxy"],
+            {"label": "A", "path": "profile.conf",
              "no_resolve": True, "exclude": ["IP-CIDR,192.0.2.0/24,no-resolve"]},
             {"label": "A", "path": "extra.list"},
         ])
         self.build()
         self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + [
-            "IP-CIDR6,2001:db8::/32,no-resolve", "IP-CIDR,203.0.113.0/24,no-resolve",
+            "IP-CIDR6,2001:db8::/32,NO-RESOLVE", "IP-CIDR,203.0.113.0/24,no-resolve",
             "IP-CIDR,192.0.2.0/24"])
 
     def test_txt_no_resolve_is_per_source_and_precedes_exclusion_and_dedup(self):
@@ -880,14 +885,15 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(self.a.read_text().splitlines()[4:], self.rules + [
             "IP-CIDR,1.0.1.0/24,no-resolve", "IP-CIDR6,2001:db8::/32"])
 
-    def test_txt_format_overrides(self):
-        self.assertEqual(merger.source_rules("1.1.8.0/24", {"format": "txt"}, True),
-                         ["IP-CIDR,1.1.8.0/24"])
-        typed = "IP-CIDR,1.1.8.0/24,no-resolve"
-        self.assertEqual(merger.source_rules(typed, {"path": "ips.txt", "format": "list"}, True),
-                         ["IP-CIDR,1.1.8.0/24"])
-        with self.assertRaisesRegex(ValueError, "policies"):
-            merger.source_rules("1.1.8.0/24", {"format": "txt", "policies": ["Proxy"]}, True)
+    def test_only_supported_output_formats_and_no_policies(self):
+        for bad in [{"format": value} for value in ("list", "conf", "txt", "unknown", None)] + [
+            {"policies": ["Proxy"]}, {"format": "domain-set", "no_resolve": "true"}
+        ]:
+            self.cfg["sources"] = [dict(label="A", url="https://example.org/file", **bad)]
+            with self.subTest(bad=bad), patch.object(merger, "fetch_url") as fetch:
+                with self.assertRaises(ValueError):
+                    self.build()
+                fetch.assert_not_called()
 
     @patch("Scripts.merge_rules.fetch_url")
     def test_txt_merges_with_list_and_conf_and_respects_exclusions(self, fetch):
@@ -909,54 +915,38 @@ class MergeTests(unittest.TestCase):
         before = self.a.read_bytes()
         self.cfg["sources"].append({"label": "A", "path": "bad.txt"})
         for bad in ("192.0.2.1", "192.0.2.1/24", "192.0.2.0/33", "2001:db8::/129",
-                    "999.1.1.0/24", "<html>error</html>", "DOMAIN,example.com"):
+                    "999.1.1.0/24", "<html>error</html>", "example..com"):
             with self.subTest(bad=bad):
                 (self.root / "bad.txt").write_text("1.0.1.0/24\n# rows\n" + bad)
-                with self.assertRaisesRegex(ValueError, r"bad\.txt.*txt line 3: invalid CIDR"):
+                with self.assertRaisesRegex(ValueError, r"bad\.txt.*line 3:"):
                     self.build()
                 self.assertEqual(self.a.read_bytes(), before)
         with self.assertRaisesRegex(ValueError, "no usable rules"):
-            merger.source_rules("# empty\n", {"format": "txt"}, True)
+            parsed_lines("# empty\n", {"format": "auto"}, True)
 
     def test_ipv6_and_comments(self):
         rule = "IP-CIDR6,2001:db8::/32,no-resolve"
         src = {"allow_types": ["IP-CIDR6"], "trim_inline_comments": True, "no_resolve": True}
         text = "\ufeff# header\nDOMAIN,x\n" + rule + " # comment"
-        self.assertEqual(merger.source_rules(text, src, True), [rule])
+        self.assertEqual(parsed_lines(text, src, True), [rule])
 
-    def test_profile_imports_only_rule_section_and_selected_policies(self):
-        text = """\ufeff[General]
-dns-server = system
-[Proxy]
-Proxy = direct
-[Rule] // entries
-DOMAIN,ignore.example,DIRECT
-DOMAIN-SUFFIX, site.example, Proxy, extended-matching  # note
-IP-CIDR6,2001:db8::/32,🇺🇸LAX,no-resolve ; note
-DOMAIN,ads.example,REJECT,pre-matching
-RULE-SET,https://example.org/other.list,Proxy
-DOMAIN-SET,https://example.org/hosts.conf,Proxy
-SCRIPT,helper,Proxy
-FINAL,Proxy
-[Host]
-DOMAIN,wrong.example,Proxy
-"""
-        src = {"url": "https://example.org/profile", "policies": ["Proxy", "🇺🇸LAX"], "no_resolve": True}
-        self.assertEqual(merger.source_rules(text, src, True), [
-            "DOMAIN-SUFFIX,site.example,extended-matching",
-            "IP-CIDR6,2001:db8::/32,no-resolve",
-        ])
+    def test_profiles_and_policy_names_rejected_regardless_of_extension(self):
+        for path in ("rules.list", "rules.txt", "rules.conf", "rules"):
+            for text in ("[Rule]\nDOMAIN,x.example", "[General]\nkey=value",
+                         "DOMAIN,host.example,Proxy", "FINAL,DIRECT"):
+                with self.subTest(path=path, text=text), self.assertRaises(ValueError):
+                    parsed_lines(text, {"path": path}, True)
 
     @patch("Scripts.merge_rules.fetch_url")
     def test_mix_remote_conf_and_local_list(self, fetch):
         fetch.return_value = (
-            "DOMAIN,0.example,Proxy\r\nDOMAIN,skip.example,Proxy\r\n"
+            "DOMAIN,0.example\r\nDOMAIN,skip.example\r\n"
             "IP-CIDR,192.0.2.0/24,no-resolve // comment\r\n"
-            "DOMAIN-SUFFIX,other.example,DIRECT\r\n"
+            "DOMAIN-SUFFIX,other.example\r\n"
         )
         self.cfg["sources"].append({
             "label": "A", "url": "https://example.org/feed.CONF?v=1#latest",
-            "exclude": ["DOMAIN,skip.example"],
+            "exclude": ["DOMAIN,skip.example"], "trim_inline_comments": True,
         })
         self.cfg["exclude"] = {"A": ["DOMAIN-SUFFIX,other.example"]}
         self.build()
@@ -967,19 +957,166 @@ DOMAIN,wrong.example,Proxy
         (self.root / "hosts.conf").write_text("a.example # exact\n.b.example\n; note\n")
         self.cfg["sources"].append({"label": "A", "path": "hosts.conf"})
         self.build()
-        self.assertEqual(self.a.read_text().splitlines()[4:],
-                         self.rules + ["DOMAIN,a.example", "DOMAIN-SUFFIX,b.example"])
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules)
+        self.assertEqual(self.domains.read_text().splitlines()[4:], ["a.example", ".b.example"])
 
-    def test_explicit_conf_and_quoted_values(self):
+    def test_unified_rules_and_quoted_values(self):
         regex = r'URL-REGEX,"https://host\.example/a{1,3} # x"'
-        text = (regex + ',"Group, A" // comment\n'
-                'PROCESS-NAME,/Applications/My App.app/,"Group, A",include-children\n'
-                'DOMAIN,ignore.example,"Group, A"')
-        src = {"format": "conf", "policies": ["Group, A"], "trim_inline_comments": True,
+        text = (regex + ' // comment\n'
+                'PROCESS-NAME,/Applications/My App.app/,include-children\n'
+                'DOMAIN,ignore.example')
+        src = {"format": "rule-set", "trim_inline_comments": True,
                "allow_types": ["URL-REGEX", "PROCESS-NAME"]}
-        self.assertEqual(merger.source_rules(text, src, True), [
+        self.assertEqual(parsed_lines(text, src, True), [
             regex, "PROCESS-NAME,/Applications/My App.app/,include-children",
         ])
+
+    def test_auto_uses_all_input_before_filtering_and_ignores_extension(self):
+        bare = "\ufeff# comment\n A.Example. // note\n.b.example\n; ignored\n"
+        for path in ("rules", "rules.list", "rules.txt", "rules.conf", "rules.yaml"):
+            with self.subTest(path=path):
+                src = {"path": path, "no_resolve": True}
+                self.assertEqual(merger.source_rules(bare, src, True),
+                                 ("domain-set", ["a.example", ".b.example"]))
+                typed = ["DOMAIN,x.example", "DOMAIN-SUFFIX,y.example"]
+                self.assertEqual(merger.source_rules("\n".join(typed), src, True), ("rule-set", typed))
+                mixed = bare + "192.0.2.0/24\n2001:db8::/32\nDOMAIN,z.example"
+                expected = ["DOMAIN,A.Example.", "DOMAIN-SUFFIX,b.example",
+                            "IP-CIDR,192.0.2.0/24,no-resolve", "IP-CIDR6,2001:db8::/32,no-resolve",
+                            "DOMAIN,z.example"]
+                self.assertEqual(merger.source_rules(mixed, src, True), ("rule-set", expected))
+                src["allow_types"] = ["DOMAIN-SUFFIX"]
+                self.assertEqual(merger.source_rules(mixed, src, True), ("rule-set", [expected[1]]))
+
+    def test_explicit_conversions_and_lossless_filtering(self):
+        text = "a.example\n.b.example"
+        self.assertEqual(merger.source_rules(text, {"format": "rule-set"}, True),
+                         ("rule-set", ["DOMAIN,a.example", "DOMAIN-SUFFIX,b.example"]))
+        src = {"format": "domain-set", "no_resolve": True}
+        typed = "DOMAIN,A.example # note\nDOMAIN-SUFFIX,B.example."
+        self.assertEqual(merger.source_rules(typed, src, True), ("domain-set", text.splitlines()))
+        for bad in ("IP-ASN,123", "192.0.2.0/24", "DOMAIN-KEYWORD,abc", "DOMAIN-WILDCARD,*.example",
+                    "DOMAIN,a.example,extended-matching", "USER-AGENT,abc"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "line 3.*domain-set"):
+                merger.source_rules(typed + "\n" + bad, src, True)
+        src["allow_types"] = ["DOMAIN", "DOMAIN-SUFFIX"]
+        self.assertEqual(merger.source_rules(typed + "\nGEOIP,HK", src, True),
+                         ("domain-set", text.splitlines()))
+        with self.assertRaisesRegex(ValueError, "no usable"):
+            merger.source_rules("GEOIP,HK", src, True)
+        with self.assertRaisesRegex(ValueError, "invalid"):
+            merger.source_rules(typed + "\nGEOIP,XXX", src, True)
+
+    def test_domain_dedup_respects_labels_and_input_order(self):
+        entries = ["x.foo.example", "notfoo.example", "foo.example", ".bar.foo.example",
+                   "api.bar.foo.example", ".foo.example", ".foo.example", "a.example", "b.a.example"]
+        keep = ["notfoo.example", ".foo.example", "a.example", "b.a.example"]
+        self.assertEqual(merger.deduplicate_domains(entries), keep)
+        self.assertEqual(merger.deduplicate_domains(reversed(entries)), keep[::-1])
+
+    def test_dual_outputs_are_independent_by_region_and_type(self):
+        (self.root / "domains.txt").write_text("0.example\n.ROOT.example\nx.root.example\nskip.example")
+        (self.root / "more.list").write_text("X.ROOT.EXAMPLE\n.api.root.example\n")
+        self.cfg["sources"].extend([
+            {"label": "A", "path": "domains.txt", "exclude": ["skip.example"]},
+            {"label": "A", "path": "more.list"},
+            {"label": "B", "path": "domains.txt"},
+        ])
+        self.cfg["exclude"] = {"A": [".Root.Example", "remove.example", "DOMAIN,other.example"]}
+        self.cfg["custom_rules"] = {"A": ["0.example", "other.example", "remove.example",
+                                         "DOMAIN,remove.example", "DOMAIN,other.example", "DOMAIN,skip.example"]}
+        self.cfg["options"] = {"sort": True, "exclude_subnets": ["A", "B"]}
+        self.build()
+        self.assertEqual(self.a.read_text().splitlines()[4:],
+                         self.rules + ["DOMAIN,remove.example", "DOMAIN,skip.example"])
+        self.assertEqual(self.domains.read_text().splitlines()[4:],
+                         [".api.root.example", "0.example", "other.example", "x.root.example"])
+        self.assertEqual((self.out / "Domain_Set/B.list").read_text().splitlines()[4:],
+                         [".root.example", "0.example", "skip.example"])
+        self.assertFalse((self.out / "B.list").exists())
+        self.cfg["options"] = {"deduplicate": False}
+        self.build()
+        self.assertEqual(self.domains.read_text().splitlines()[4:].count("x.root.example"), 2)
+
+    def test_old_baseline_migrates_without_bypassing_drop_guard(self):
+        path = self.out / merger.SOURCE_COUNTS
+        old = json.dumps({"A": {"input.list": 10}})
+        path.write_text(old)
+        with self.assertRaisesRegex(ValueError, "10 -> 5"):
+            self.build()
+        self.assertEqual(path.read_text(), old)
+        self.source.write_text("\n".join(self.rules * 2))
+        self.build()
+        self.assertEqual(json.loads(path.read_text())["A"]["input.list"], {"count": 10, "format": "rule-set"})
+
+    def test_format_change_requires_explicit_override_in_both_directions(self):
+        self.source.write_text("\n".join(r.split(",")[1] for r in self.rules))
+        with self.assertRaisesRegex(ValueError, "rule-set -> domain-set"):
+            self.build()
+        self.assertFalse(self.domains.exists())
+        self.cfg["sources"][0]["format"] = "domain-set"
+        self.cfg["options"] = {"delete_orphan_outputs": True}
+        self.build()
+        self.assertFalse(self.a.exists())
+        before = self.domains.read_bytes()
+        self.cfg["sources"][0]["format"] = "auto"
+        self.source.write_text("\n".join(self.rules))
+        with self.assertRaisesRegex(ValueError, "domain-set -> rule-set"):
+            self.build()
+        self.assertEqual(self.domains.read_bytes(), before)
+        self.cfg["sources"][0]["format"] = "rule-set"
+        self.build()
+        self.assertTrue(self.a.exists())
+        self.assertFalse(self.domains.exists())
+
+    def test_domain_failure_prevents_all_writes_including_badges_and_counts(self):
+        hosts = self.root / "domains"
+        hosts.write_text("\n".join(f"{i}.example" for i in range(5)))
+        self.cfg["sources"].append({"label": "Japan", "path": "domains"})
+        self.build()
+        self.assertIn("日本 5", (self.out / "badges/Domain_Set_Japan.svg").read_text())
+        self.assertIn("日本 0", (self.out / "badges/Japan.svg").read_text())
+        self.assertTrue((self.out / "badges/updated.svg").exists())
+
+        def snapshot():
+            return {p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()}
+
+        before = snapshot()
+        self.cfg["custom_rules"] = {"A": ["DOMAIN,new.example"]}
+        hosts.write_text("1.example\n2.example\n3.example")
+        with self.assertRaisesRegex(ValueError, "5 -> 3"):
+            self.build()
+        self.assertEqual(before, snapshot())
+        hosts.write_text("\n".join(f"{i}.example" for i in range(5)))
+        self.cfg["exclude"] = {"Japan": hosts.read_text().splitlines()}
+        with self.assertRaisesRegex(ValueError, "empty subscription"):
+            self.build()
+        self.assertEqual(before, snapshot())
+
+    def test_custom_domains_create_separate_output_and_use_orphan_option(self):
+        self.cfg["custom_rules"] = {"A": ["Example.org", ".example.org", ".example.org"]}
+        self.build()
+        self.assertEqual(self.domains.read_text().splitlines()[4:], [".example.org"])
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules)
+        self.cfg["custom_rules"] = {}
+        self.build()
+        self.assertTrue(self.domains.exists())
+        self.cfg["options"] = {"delete_orphan_outputs": True}
+        self.build()
+        self.assertFalse(self.domains.exists())
+
+    def test_same_feed_can_supply_both_subscriptions_in_either_order(self):
+        self.cfg["sources"].append({"label": "A", "path": "input.list", "format": "domain-set"})
+        self.build()
+        self.assertEqual(self.domains.read_text().splitlines()[4:], [f"{i}.example" for i in range(5)])
+        self.assertEqual(self.a.read_text().splitlines()[4:], self.rules)
+        original = (self.out / merger.SOURCE_COUNTS).read_bytes()
+        self.cfg["sources"].reverse()
+        self.build()
+        self.assertEqual((self.out / merger.SOURCE_COUNTS).read_bytes(), original)
+        self.source.write_text("\n".join(self.rules[:3]))
+        with self.assertRaisesRegex(ValueError, "5 -> 3"):
+            self.build()
 
     def test_invalid_or_empty_conf_does_not_publish(self):
         old = self.a.read_bytes()
@@ -991,17 +1128,6 @@ DOMAIN,wrong.example,Proxy
                 with self.assertRaises(ValueError):
                     self.build()
                 self.assertEqual(self.a.read_bytes(), old)
-
-    def test_format_override_and_invalid_options(self):
-        text = "DOMAIN,host.example,Proxy"
-        src = {"path": "file.conf", "format": "list"}
-        with self.assertRaisesRegex(ValueError, "unexpected policy"):
-            merger.source_rules(text, src, True)
-        self.assertEqual(merger.source_rules("DOMAIN,host.example", src, True), ["DOMAIN,host.example"])
-        for cfg in ({"format": "unknown"}, {"format": "conf", "policies": "Proxy"},
-                    {"format": "conf", "policies": ["DIRECT"]}, {"policies": ["Proxy"]}):
-            with self.subTest(cfg=cfg), self.assertRaises(ValueError):
-                merger.source_rules(text, cfg, True)
 
     @patch("Scripts.merge_rules.time.sleep")
     @patch("Scripts.merge_rules.urllib.request.urlopen")

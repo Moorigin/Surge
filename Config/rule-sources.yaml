@@ -1,10 +1,12 @@
 # 每个条目就是一个来源（URL 或本地路径），并声明要合并到哪个 label
 # 同层键名必须唯一。未知字段、无效规则和带引号的布尔值会停止发布。
-# 同一个 label 下的多个来源将按顺序合并，并去重
-# 自动忽略整行注释。每个来源都必须下载成功且有效，否则不发布本批规则。
-# format 默认 auto，可手动指定 list、conf 或 txt。
-# .txt 每行写一个 CIDR 网段，IPv4 自动补 IP-CIDR，IPv6 自动补 IP-CIDR6。
-# .list、.conf、.txt 均可在 url 或 path 同级设置 no_resolve。
+# 同一 label 按订阅类型独立合并。支持任意文件后缀，每行一条规则，不含策略名或完整配置段。
+# format 只支持 auto（默认）、rule-set、domain-set。逐个来源判断，先识别再按 allow_types 筛选。
+# auto 仅在全文件都是裸域名（精确）或前导点域名（后缀）时输出 DOMAIN-SET。
+# 带类型的规则、裸 CIDR 或混合文件整体输出 RULE-SET。裸 IPv4/IPv6 网段自动补 IP-CIDR/IP-CIDR6。
+# rule-set 将裸域名转为 DOMAIN 或 DOMAIN-SUFFIX。domain-set 仅接受可无损转换的域名。
+# DOMAIN-SET 忽略 no_resolve 和网段拆分。自动识别结果变更时须检查来源并显式指定 format。
+# 每个来源都必须下载成功且有效，否则不发布本批规则。no_resolve 写在 url 或 path 同级。
 # 仅影响来源中的 IP-CIDR、IP-CIDR6、GEOIP 和 IP-ASN，不改写 custom_rules。
 # true 补齐 no-resolve，false 或省略时移除上游标记。先转换，再应用排除规则。
 # 同地区、同类型、其他匹配参数相同时，相同网段、GEOIP 或 ASN 优先保留带 no-resolve 的版本。
@@ -19,18 +21,12 @@
 # 同地区的 DOMAIN-WILDCARD 若能匹配包含关键词的所有域名，且匹配参数兼容，则剔除该 DOMAIN-KEYWORD。
 # 例如 *tik*tok* 覆盖关键词 tiktok。范围和参数等价时，优先保留通配符规则。
 # DOMAIN-WILDCARD 的固定片段完整包含同地区关键词时，也会从合并结果中剔除。不同片段不会拼接。
-# 如果 .txt 已含规则类型，指定 format: list。exclude 按转换后的完整规则填写。
-# .conf 支持纯规则、纯域名（前导点表示域名后缀）和完整 Surge 配置的 [Rule] 段。
-# 只保留匹配条件和 no-resolve / extended-matching / include-children 等匹配参数。
-# 跳过 FINAL、RULE-SET、DOMAIN-SET 和 SCRIPT，不展开引用。排除规则按转换后的文本填写。
-# 不指定 policies 时，所有策略（含 DIRECT、REJECT）的条件都会归入 label。
-# 完整配置建议按原策略名筛选。将以下示例放到 sources 下，url 也可换成 path。
+# 以下仅为配置示例，放在 sources 下。指定 domain-set 可配合 allow_types 主动筛选域名。
 #   - label: "United_States"
-#     url: "https://example.com/profile.conf"
-#     format: conf
-#     no_resolve: true
-#     policies: ["Proxy", "🇺🇸LAX"]
-#     exclude: ["DOMAIN-SUFFIX,example.org"]
+#     url: "https://example.com/domains.conf"
+#     format: domain-set
+#     allow_types: ["DOMAIN", "DOMAIN-SUFFIX"]
+#     exclude: [".example.org"]
 sources:
   # - Mainland China
   - label: "Mainland_China"
@@ -164,7 +160,8 @@ sources:
     no_resolve: true
     trim_inline_comments: true
 
-# 直接给 sources 中已有的地区添加规则，合并到 Rule/<地区>.list。
+# custom_rules 和 exclude 按输出写法区分。完整规则对应 Rule/<地区>.list。
+# 裸域名和前导点域名对应 Rule/Domain_Set/<地区>.list，例如 "www.example.com" 或 ".example.org"。
 # 每项写一条完整规则，不带策略名。某地区没有自定义规则时可写成 Japan: []。
 custom_rules:
   Mainland_China:

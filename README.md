@@ -3,10 +3,19 @@
 [![Merge Surge Rules 运行状态](https://github.com/Moorigin/Surge/actions/workflows/merge-surge-rules.yml/badge.svg?branch=main)](https://github.com/Moorigin/Surge/actions/workflows/merge-surge-rules.yml)
 [![规则最后更新时间（北京时间）](Rule/badges/updated.svg)](https://github.com/Moorigin/Surge/commits/main/Rule/)
 
+**RULE-SET**
+
 [![中国大陆规则数](Rule/badges/Mainland_China.svg)](Rule/Mainland_China.list)
 [![香港规则数](Rule/badges/Hong_Kong.svg)](Rule/Hong_Kong.list)
 [![日本规则数](Rule/badges/Japan.svg)](Rule/Japan.list)
 [![美国规则数](Rule/badges/United_States.svg)](Rule/United_States.list)
+
+**DOMAIN-SET**
+
+![中国大陆域名数](Rule/badges/Domain_Set_Mainland_China.svg)
+![香港域名数](Rule/badges/Domain_Set_Hong_Kong.svg)
+![日本域名数](Rule/badges/Domain_Set_Japan.svg)
+![美国域名数](Rule/badges/Domain_Set_United_States.svg)
 
 本仓库将上游规则和自定义规则按地区合并，生成可供 Surge 订阅的 `.list` 文件。每个地区可以单独订阅，使用哪个策略由你的 Surge 配置决定。
 
@@ -30,6 +39,16 @@ RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_Chi
 ```
 
 各地区单独生成，不跨地区去重。按 [Surge 的匹配顺序](https://manual.nssurge.com/rules/overview.html)，先命中的规则决定策略。需要例外时，可在订阅前添加更具体的规则。
+
+### DOMAIN-SET 订阅
+
+同一地区可以同时发布两种订阅，按需分别添加。域名数为 0 时没有可用的域名订阅。启用后将下例中的地区名替换为对应的 `label`，例如 `Japan`，并选择策略。完整规则仍使用上表中的地址。
+
+```ini
+DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Mainland_China.list,DIRECT
+```
+
+按 [Surge 域名集格式](https://manual.nssurge.com/rules/domain.html)，`example.com` 只匹配该域名，`.example.com` 匹配域名本身和所有子域名。同一订阅内忽略大小写、去掉末尾的点并去重。例如 `.example.com` 覆盖 `example.com`、`a.example.com` 和 `.a.example.com`，保留 `notexample.com`。两个订阅独立去重，跨地区也互不影响。
 
 ## 在 rule-sources.yaml 中维护规则
 
@@ -55,13 +74,35 @@ sources:
 | --- | --- |
 | `label` | 目标地区，只能使用英文字母、数字、下划线和短横线。新增地区时先在 `sources` 中声明来源。 |
 | `url` / `path` | 二选一。远程文件填 HTTP(S) 地址，仓库内文件填相对于仓库根目录的路径，不含 `..`。 |
-| `format` | 默认 `auto`。优先将 `.txt` 识别为网段列表，再根据 `.conf` 后缀或配置段标题识别 Surge 配置，其余按 `list` 解析。可手动指定 `txt`、`conf` 或 `list`。 |
-| `trim_inline_comments` | 设为 `true` 时，去掉 `list` 规则末尾由空白和 `#` 引出的注释。引号内的 `#` 和连续空格会保留。 |
+| `format` | 可选 `auto`（默认）、`rule-set`、`domain-set`。按来源指定输出类型，所有后缀共用同一套解析逻辑。 |
+| `trim_inline_comments` | 设为 `true` 时去掉完整规则中空白引出的 `#`、`;`、`//` 行尾注释。引号中的内容保留。转换裸域名、裸 CIDR 或输出域名集时始终移除注释。 |
 | `no_resolve` | 按来源设置，适用于 `IP-CIDR`、`IP-CIDR6`、`GEOIP` 和 `IP-ASN`。设为 `true` 时补齐标记，设为 `false` 或省略时移除上游标记。 |
 | `allow_types` | 可选的规则类型列表，例如 `["DOMAIN", "DOMAIN-SUFFIX"]`。留空时保留全部支持的类型。 |
-| `policies` | 仅用于 `conf`。按原策略名筛选，例如 `["Proxy", "🇺🇸LAX"]`。 |
 
-导入完整 Surge 配置时，脚本只读取 `[Rule]` 段，移除策略名，保留 `no-resolve` 等匹配参数，跳过 `FINAL`、`RULE-SET`、`DOMAIN-SET` 和 `SCRIPT`。建议明确填写 `policies`，否则原来指向 `DIRECT` 和 `REJECT` 的条件也会并入同一地区。
+#### 选择输出类型
+
+`.list`、`.conf`、`.txt` 和无扩展名文件都只写分流规则，每行一条。忽略 BOM、空行和整行注释。旧的 `format: list/conf/txt` 需改用下面的值或省略。已移除 `policies` 和完整配置导入，含配置段、策略名或非法规则的来源会中止整批发布。
+
+| format | 整个来源的处理方式 |
+| --- | --- |
+| `auto` | 所有有效行都是裸域名或前导点域名时生成 DOMAIN-SET。出现任何带类型的规则或裸 CIDR 时，整个来源归入 RULE-SET，即使全是 `DOMAIN` 和 `DOMAIN-SUFFIX`。 |
+| `rule-set` | 强制生成 RULE-SET。将 `example.com` 和 `.example.com` 分别转换为 `DOMAIN,example.com` 和 `DOMAIN-SUFFIX,example.com`。 |
+| `domain-set` | 强制生成 DOMAIN-SET。支持裸域名和不带匹配参数的 `DOMAIN`、`DOMAIN-SUFFIX`。无法无损转换的规则（如关键词、通配符、IP 或带 `extended-matching` 的域名）会中止发布。 |
+
+每个来源先按完整内容判断类型，再执行 `allow_types` 筛选，最后转换输出。可按下例从混合文件中主动提取域名。过滤后仍有不兼容的规则会报错。DOMAIN-SET 忽略 `no_resolve` 和网段拆分设置，YAML 字段类型仍须正确。
+
+```yaml
+sources:
+  - label: Japan
+    url: "https://example.com/services.txt"
+    format: rule-set
+  - label: Japan
+    url: "https://example.com/domains.conf"
+    format: domain-set
+    allow_types: ["DOMAIN", "DOMAIN-SUFFIX"]
+```
+
+以上两个示例地址需要替换。合并后分别生成 `Rule/Japan.list` 和 `Rule/Domain_Set/Japan.list`。每种类型只有存在来源或有效自定义规则时才生成文件。
 
 #### 按来源设置 `no_resolve`
 
@@ -82,13 +123,11 @@ sources:
 
 例如，开启后，`GEOIP,HK` 会变为 `GEOIP,HK,no-resolve`。关闭或省略时，`IP-ASN,132203,no-resolve` 会变为 `IP-ASN,132203`。其他匹配参数保持不变。域名规则和手写的 `custom_rules` 不受该开关影响。
 
-如果 `.txt` 文件包含 `GEOIP` 或 `IP-ASN` 等完整规则，请指定 `format: list`。默认的 `txt` 格式只读取裸 CIDR 网段。
-
 脚本先按来源转换，再执行排除和地区内去重。使用精确匹配时，`false` 对应的排除项写成 `IP-CIDR,1.0.1.0/24`，`true` 对应的排除项写成 `IP-CIDR,1.0.1.0/24,no-resolve`。同一地区内，若其他来源或手写规则仍提供同一网段的带标记版本，去重时仍优先保留带标记的版本。
 
-#### 导入 GeoIP 网段列表（`.txt`）
+#### 导入 GeoIP 网段列表
 
-中国大陆已启用 chnroutes2，按 `.txt` 后缀自动识别。修改下面的已有条目即可。请勿重复添加同一来源，尤其要避免两个版本的 `no_resolve` 设置相反。
+中国大陆已启用 chnroutes2，按每行的 CIDR 内容自动识别。修改下面的已有条目即可。请勿重复添加同一来源，尤其要避免两个版本的 `no_resolve` 设置相反。
 
 ```yaml
 sources:
@@ -98,7 +137,7 @@ sources:
     trim_inline_comments: true
 ```
 
-[Hackl0us/GeoIP2-CN](https://raw.githubusercontent.com/Hackl0us/GeoIP2-CN/release/CN-ip-cidr.txt) 也使用这种格式，当前未启用。文件名没有 `.txt` 后缀时，可指定 `format: txt`。
+[Hackl0us/GeoIP2-CN](https://raw.githubusercontent.com/Hackl0us/GeoIP2-CN/release/CN-ip-cidr.txt) 也使用这种格式，当前未启用。
 
 每行写一个带前缀长度的网段。脚本忽略空行、以 `#`、`;`、`//` 开头的注释和用空白隔开的行尾注释，按 IP 版本补全规则类型。
 
@@ -107,7 +146,7 @@ sources:
 | `1.0.1.0/24` | `IP-CIDR,1.0.1.0/24` | `IP-CIDR,1.0.1.0/24,no-resolve` |
 | `2001:db8::/32` | `IP-CIDR6,2001:db8::/32` | `IP-CIDR6,2001:db8::/32,no-resolve` |
 
-脚本不会把重叠网段合并为更大的网段。若文件已包含规则类型，指定 `format: list`。
+脚本不会把重叠网段合并为更大的网段。同一文件可以混合裸网段和完整规则。
 
 网段必须使用网络地址。例如 `192.0.2.1/24` 会报错并停止本次发布，日志会标出来源和行号。该网段应写为 `192.0.2.0/24`。
 
@@ -123,12 +162,14 @@ custom_rules:
     - "IP-CIDR,192.0.2.0/24,no-resolve"
 ```
 
+在同一列表中还可添加 `"www.example.com"` 或 `".example.org"`，这两项只进入 `Rule/Domain_Set/United_States.list`。自定义规则无需指定 `format`。
+
 自定义规则和来源规则一起排序、去重。某地区不需要自定义规则时，可将该地区设为 `[]`。如果只想撤销一条手动添加的规则，删除对应行即可。若上游也提供了这条规则，使用地区级排除可阻止它再次出现。
 
 #### 发布前校验
 
-- `.list`、`custom_rules` 和 `exclude` 只写匹配条件和适用参数。策略名和 `pre-matching` 不能直接写入订阅。导入带策略的配置时使用 `format: conf`。
-- `IP-CIDR` 对应 IPv4，`IP-CIDR6` 对应 IPv6。带前缀的网段必须对齐，单个地址可以省略掩码。裸网段 `.txt` 仍要求前缀长度。
+- `.list`、`custom_rules` 和 `exclude` 只写匹配条件和适用参数。策略名和 `pre-matching` 不能直接写入订阅。
+- `IP-CIDR` 对应 IPv4，`IP-CIDR6` 对应 IPv6。带前缀的网段必须对齐，单个地址可以省略掩码。裸网段仍要求前缀长度。
 - `IP-ASN` 接受十进制编号及可选的 `AS` 前缀，编号范围为 1 至 4294967295。`GEOIP` 检查两位英文字母格式。两者也允许 `UNKNOWN`，客户端版本要求见 [Surge IP 规则](https://manual.nssurge.com/rules/ip.html)。
 - 脚本还检查域名标签、端口范围、引号配对和匹配参数。它不验证某个 ASN 是否已分配，也不执行 Surge 的正则表达式引擎。错误日志会指出来源和行号，或 YAML 中的配置位置。
 
@@ -155,7 +196,9 @@ sources:
       - "DOMAIN-SUFFIX,capcut.com"
 ```
 
-排除在去重前执行，默认按规整空白后的**整条规则精确匹配**，区分大小写，`*` 不会展开。例如，排除 `DOMAIN-SUFFIX,example.com` 不会移除 `DOMAIN,api.example.com`。
+排除在去重前执行，按**转换后的输出格式**填写。DOMAIN-SET 用 `example.com` 或 `.example.com`，忽略大小写。排除 `.example.com` 后，原有的 `api.example.com` 可以保留。单独排除 `api.example.com` 无法阻止更宽的 `.example.com` 匹配该域名。
+
+RULE-SET 默认按规整空白后的**整条规则精确匹配**，区分大小写，`*` 不会展开。例如，排除 `DOMAIN-SUFFIX,example.com` 不会移除 `DOMAIN,api.example.com`。
 
 排除一行只会删除这条规则。美国订阅已排除 `DOMAIN-KEYWORD,tiktok`，因此 `DOMAIN-SUFFIX,tiktok.com` 和 `DOMAIN-WILDCARD,*tiktok*.akamaized.net` 等具体规则会保留。如果希望单个域名始终使用指定策略，可把例外规则写在 Surge 的 `RULE-SET` 之前。
 
@@ -172,7 +215,7 @@ sources:
 | `exclude_subnets` | `[Mainland_China, Hong_Kong, Japan, United_States]` | 指定启用地区级网段排除的地区。省略或设为 `[]` 时只做精确匹配。 |
 | `normalize_whitespace` | `true` | 合并连续空白，去掉首尾空白。 |
 | `max_drop_percent` | `30` | 同一地区内，任一上游来源的有效规则数比上次成功发布减少超过 30% 时，停止整批发布。恰好减少 30% 可以发布。省略时默认 30%。 |
-| `delete_orphan_outputs` | `false` | 从配置移除某地区后，保留原来的订阅文件。 |
+| `delete_orphan_outputs` | `false` | 某地区或类型不再配置时默认保留原文件，设为 `true` 可清理两个目录中的旧订阅。 |
 
 排除和网段拆分完成后，每个地区独立去重。`IP-CIDR` 和 `IP-CIDR6` 按网络地址及前缀长度比较，`GEOIP` 忽略大小写，`IP-ASN` 忽略 `AS` 前缀的大小写和编号前导零。`AS006949` 与 `6949` 视为同一 ASN。`UNKNOWN` 在同类型内忽略大小写。匹配值和其他参数相同时优先保留带 `no-resolve` 的版本，其他参数不同的规则分别保留。其他类型先按完整规则去重。
 
@@ -196,20 +239,20 @@ IPv4 和 IPv6 网段分别检查。例如，同一地区已有 `IP-CIDR,192.0.2.
 
 ### 5. 按上游来源防误删
 
-脚本逐一检查 `sources` 中的 URL 和本地文件。每个地区单独计算，比较的是同一来源经过解析、`policies` 和 `allow_types` 筛选后的有效规则条数。计数发生在排除、网段拆分和去重之前。**增删 `custom_rules` 不计入降幅**，调整 `exclude` 也不影响上游计数。
+脚本逐一检查 `sources` 中的 URL 和本地文件。每个地区单独计算，比较的是同一来源经过解析和 `allow_types` 筛选后的有效规则条数。计数发生在排除、网段拆分和去重之前。**增删 `custom_rules` 不计入降幅**，调整 `exclude` 也不影响上游计数。
 
 | 上次成功时 | 本次 | 结果 |
 | ---: | ---: | --- |
 | 100 | 70 | 降幅恰好 30%，允许发布 |
 | 100 | 69 | 降幅为 31%，即使同地区其他来源增加，也停止全部地区的发布 |
 
-[Rule/source-counts.json](Rule/source-counts.json) 保存上次成功发布的来源计数，由工作流维护。来源按地区和地址识别，显式指定的解析格式及筛选条件也用于区分来源。重新排列来源不影响比较。新增来源首次成功时建立基线，主动从配置中移除的来源不再比较。即使合并后的订阅没有变化，来源计数变化也会保存，订阅更新时间保持不变。
+[Rule/source-counts.json](Rule/source-counts.json) 保存上次成功发布的输出类型和来源计数。旧版纯数字计数按 RULE-SET 读取，升级后仍参与降幅检查。来源按地区、地址和 `allow_types` 区分。若 `auto` 识别的输出类型发生变化，整批停止发布。核对上游后，显式指定目标 `format` 可以确认转换，原有数量保护仍然生效。重新排列来源不影响比较。新增来源首次成功时建立基线，主动从配置中移除的来源不再比较。即使合并后的订阅没有变化，来源计数变化也会保存，订阅更新时间保持不变。
 
 下载失败、来源没有有效规则或地区最终订阅为空时，仍会停止发布。任何来源触发保护时，所有地区的订阅、徽章和计数都保留上一版。先在日志中核对来源及前后条数，检查上游内容是否完整。若上游已恢复，重新运行工作流即可。
 
 ## GitHub Actions 自动更新
 
-顶部的状态徽章显示 `main` 分支的工作流状态。地区徽章统计各订阅文件中的实际规则条数，点击可查看列表。最后更新时间取四个地区中最近一次规则变更的北京时间，检查后内容未变时保留原时间。
+顶部的状态徽章显示 `main` 分支的工作流状态。两排地区徽章分别统计 RULE-SET 和 DOMAIN-SET 的实际条数。最后更新时间取四个地区中最近一次规则变更的北京时间，检查后内容未变时保留原时间。
 
 [Merge Surge Rules](https://github.com/Moorigin/Surge/actions/workflows/merge-surge-rules.yml) 支持三种触发方式。
 
@@ -223,7 +266,7 @@ IPv4 和 IPv6 网段分别检查。例如，同一地区已有 `IP-CIDR,192.0.2.
 
 1. 工作流使用 Python 3.11 和 PyYAML，先运行**单元测试**，再读取各来源。遇到网络错误时，首次请求失败后最多重试 3 次。
 2. 脚本逐个检查上游来源的有效规则数量，校验通过后按地区合并来源与自定义规则，应用排除、去重和排序。
-3. 全部校验通过后，只有 `Rule/` 内容发生变化才会**自动提交并推送**。成功后上传本次订阅文件，测试、合并或推送失败时跳过上传。订阅链接指向 `main` 分支，更新后无需更换地址。
+3. 全部校验通过后，只有 `Rule/` 内容发生变化才会**自动提交并推送**。成功后上传两种类型的订阅文件，测试、合并或推送失败时跳过上传。订阅链接指向 `main` 分支，更新后无需更换地址。
 
 同一分支的工作流串行执行，正在运行的任务会继续完成。队列只保留最新的待运行任务，轮到它时检出该分支的最新版本，包含上一轮发布结果。不同分支互不阻塞。
 

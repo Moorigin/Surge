@@ -32,7 +32,6 @@ RULE_TYPES = {
     "PROTOCOL", "DEST-PORT", "SRC-PORT", "IN-PORT", "SRC-IP", "DEVICE-NAME",
     "MAC-ADDRESS", "HOSTNAME-TYPE", "SUBNET", "CELLULAR-RADIO", "CELLULAR-CARRIER",
 }
-SECTION = re.compile(r"\[([^\]]+)\]\s*(?:(?:#|;|//).*)?$")
 DOMAIN_NAME = re.compile(r"\.?[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.[a-z][a-z0-9-]*", re.I)
 IP_TYPES = {"IP-CIDR", "IP-CIDR6", "GEOIP", "IP-ASN"}
 FLAG_TYPES = {
@@ -42,7 +41,8 @@ FLAG_TYPES = {
     "extended-matching": IP_TYPES | {"RULE-SET", "DOMAIN", "DOMAIN-SUFFIX",
                                      "DOMAIN-KEYWORD", "DOMAIN-WILDCARD"},
 }
-PROFILE_FLAGS = set(FLAG_TYPES) | {"pre-matching"}
+OUTPUT_FORMATS = ("rule-set", "domain-set")
+DOMAIN_DIR = "Domain_Set"
 
 
 class ConfigLoader(yaml.SafeLoader):
@@ -74,7 +74,7 @@ def check_fields(mapping, path, allowed, booleans=()):
 
 def validate_source(src, index):
     path = f"sources[{index}]"
-    check_fields(src, path, {"label", "url", "path", "format", "allow_types", "policies",
+    check_fields(src, path, {"label", "url", "path", "format", "allow_types",
                              "exclude", "trim_inline_comments", "no_resolve"},
                  ("trim_inline_comments", "no_resolve"))
     label = src.get("label")
@@ -175,7 +175,11 @@ def exclusions(items, normalize_ws, path="exclude"):
             if item.splitlines() != [item]:
                 raise ValueError("expected a single rule")
             line = normalize(item, normalize_ws)
-            validate_rule(conf_fields(line))
+            fields = rule_fields(line)
+            if len(fields) == 1:
+                line = domain_entry(bare_domain(fields[0]))
+            else:
+                validate_rule(fields)
             result.add(line)
         except ValueError as exc:
             raise ValueError(f"{path}[{i}]: {exc}") from exc
@@ -210,72 +214,39 @@ def split_rule(line):
     return fields, len(line)
 
 
-def conf_fields(line):
+def rule_fields(line):
     return split_rule(line)[0]
 
 
-def conf_rules(lines, policies, sectioned):
-    """Convert standalone conditions only. Never follow references from a profile."""
-    active = not sectioned
-    skipped = 0
-    imported_policies = set()
-    for number, line in enumerate(lines, 1):
-        header = SECTION.fullmatch(line)
-        if header:
-            active = header[1].strip().lower() == "rule"
-            continue
-        if not active or not line or line.startswith(("#", ";", "//")):
-            continue
-        kind = line.partition(",")[0].strip().upper()
-        if kind in {"FINAL", "RULE-SET", "DOMAIN-SET", "SCRIPT"}:
-            skipped += 1
-            continue
-        try:
-            fields = conf_fields(line)
-            if not sectioned and len(fields) == 1 and DOMAIN_NAME.fullmatch(fields[0]):
-                host = fields[0]
-                fields = ["DOMAIN-SUFFIX" if host.startswith(".") else "DOMAIN", host.lstrip(".")]
-            if len(fields) < 2 or fields[0].upper() not in RULE_TYPES:
-                raise ValueError("invalid or unsupported rule")
-            kind, value, *tail = fields
-            policy = None
-            if tail and tail[0].lower() not in PROFILE_FLAGS and "=" not in tail[0]:
-                policy = tail.pop(0).strip("\"'")
-            if policies and policy not in policies:
-                continue
-            if policy:
-                imported_policies.add(policy)
-            flags = []
-            for item in tail:
-                if item.lower() in FLAG_TYPES:
-                    flags.append(item.lower())
-                elif item.lower() != "pre-matching" and "=" not in item:
-                    raise ValueError("unexpected rule parameter")
-            rule = [kind.upper(), value, *flags]
-            validate_rule(rule)
-            yield ",".join(rule)
-        except ValueError as exc:
-            raise ValueError(f"conf line {number}: {exc}") from exc
-    if skipped:
-        print(f"[INFO] skipped {skipped} profile-only rules or references")
-    if not policies and len(imported_policies) > 1:
-        print("[WARN] combining multiple policies; set policies to select a subset", file=sys.stderr)
+def domain_entry(fields):
+    """Serialize a domain without losing any per-rule options."""
+    if len(fields) != 2 or fields[0] not in {"DOMAIN", "DOMAIN-SUFFIX"}:
+        raise ValueError(f"cannot convert {fields[0]} with these parameters to domain-set")
+    host = fields[1].lower().removesuffix(".")
+    return ("." if fields[0] == "DOMAIN-SUFFIX" else "") + host
 
 
-def txt_rules(lines):
-    """Convert one bare CIDR per line without broadening misaligned networks."""
-    for number, line in enumerate(lines, 1):
-        if not line or line.startswith(("#", ";", "//")):
-            continue
-        cidr = re.split(r"\s+(?:#|;|//)", line, maxsplit=1)[0]
-        try:
-            if not re.fullmatch(r"[0-9a-fA-F:.]+/[0-9]+", cidr):
-                raise ValueError("expected an address and prefix length")
-            network = ip_network(cidr, strict=True)
-        except ValueError as exc:
-            raise ValueError(f"txt line {number}: invalid CIDR {cidr[:120]!r}: {exc}") from exc
-        kind = "IP-CIDR" if network.version == 4 else "IP-CIDR6"
-        yield f"{kind},{network}"
+def bare_domain(value):
+    if not DOMAIN_NAME.fullmatch(value.removesuffix(".")):
+        raise ValueError(f"invalid bare domain or CIDR: {value[:120]!r}")
+    fields = ["DOMAIN-SUFFIX" if value.startswith(".") else "DOMAIN", value.removeprefix(".")]
+    validate_rule(fields)
+    return fields
+
+
+def parse_entry(line, trim_comments):
+    """Return typed fields, the RULE-SET line and whether the input was a bare domain."""
+    fields, end = split_rule(line)
+    if len(fields) > 1:
+        validate_rule(fields)
+        return fields, line[:end].rstrip() if trim_comments else line, False
+    value = fields[0]
+    if re.fullmatch(r"[0-9a-fA-F:.]+/[0-9]+", value):
+        network = ip_network(value, strict=True)
+        fields = ["IP-CIDR" if network.version == 4 else "IP-CIDR6", str(network)]
+        return fields, ",".join(fields), False
+    fields = bare_domain(value)
+    return fields, ",".join(fields), True
 
 
 def ip_rule_fields(line):
@@ -312,57 +283,40 @@ def source_options(src):
     if not isinstance(allowed, list) or any(not isinstance(t, str) or t not in RULE_TYPES for t in allowed):
         raise ValueError(f"invalid allow_types: {allowed!r}")
     fmt = src.get("format", "auto")
-    if fmt not in ("auto", "list", "conf", "txt"):
-        raise ValueError("format must be auto, list, conf or txt")
-    policies = src.get("policies", [])
-    if not isinstance(policies, list) or not all(isinstance(p, str) and p.strip() for p in policies):
-        raise ValueError("policies must be a list of policy names")
-    if policies and fmt in {"txt", "list"}:
-        raise ValueError("policies requires a conf source")
-    return no_resolve, allowed, fmt, policies
+    if fmt not in ("auto", *OUTPUT_FORMATS):
+        raise ValueError("format must be auto, rule-set or domain-set")
+    return no_resolve, allowed, fmt
 
 
 def source_rules(text, src, normalize_ws):
-    no_resolve, allowed, fmt, policies = source_options(src)
-    lines = [s.strip() for s in text.lstrip("\ufeff").splitlines()]
-    sectioned = any(SECTION.fullmatch(s) for s in lines)
-    if fmt == "auto":
-        path = urlsplit(src["url"]).path if src.get("url") else src.get("path", "")
-        if path.lower().endswith(".txt"):
-            fmt = "txt"
-        elif sectioned or path.lower().endswith(".conf"):
-            fmt = "conf"
-        else:
-            fmt = "list"
-    if fmt == "conf":
-        lines = conf_rules(lines, policies, sectioned)
-    elif policies:
-        raise ValueError("policies requires a conf source")
-    elif fmt == "txt":
-        lines = txt_rules(lines)
+    """Classify one whole feed before filtering, regardless of the URL or extension."""
+    no_resolve, allowed, fmt = source_options(src)
+    native_domains = True
     rules = []
-    for number, raw in enumerate(lines, 1):
+    for number, raw in enumerate(text.lstrip("\ufeff").splitlines(), 1):
+        raw = raw.strip()
         if not raw or raw.startswith(("#", "//", ";")):
             continue
-        line = raw
-        if fmt == "list":
-            try:
-                line = normalize(raw, normalize_ws)
-                fields, end = split_rule(line)
-                kind = validate_rule(fields)
-                if src.get("trim_inline_comments") and line[end:].startswith("#"):
-                    line = line[:end].rstrip()
-            except ValueError as exc:
-                raise ValueError(f"list line {number}: {exc}") from exc
-        else:
-            kind = line.partition(",")[0]  # conf_rules and txt_rules validate at the original line.
-        if not allowed or kind in allowed:
-            if kind in IP_TYPES:
+        try:
+            fields, line, bare = parse_entry(normalize(raw, normalize_ws), src.get("trim_inline_comments"))
+            native_domains = native_domains and bare
+            kind = fields[0]
+            if allowed and kind not in allowed:
+                continue
+            if fmt == "domain-set":
+                line = domain_entry(fields)
+            elif kind in IP_TYPES:
                 line = set_no_resolve(line, no_resolve)
             rules.append(line)
+        except ValueError as exc:
+            raise ValueError(f"line {number}: {exc}") from exc
     if not rules:
         raise ValueError("source returned no usable rules")
-    return rules
+    if fmt == "auto":
+        fmt = "domain-set" if native_domains else "rule-set"
+        if native_domains:
+            rules = [domain_entry(line.split(",")) for line in rules]
+    return fmt, rules
 
 
 def custom_rules(cfg, labels, normalize_ws):
@@ -378,9 +332,12 @@ def custom_rules(cfg, labels, normalize_ws):
             try:
                 if not isinstance(item, str) or item.splitlines() != [item]:
                     raise ValueError("expected a single rule string")
-                fields = conf_fields(normalize(item, normalize_ws))
-                validate_rule(fields)
-                result[label].append(",".join(fields))
+                fields = rule_fields(normalize(item, normalize_ws))
+                if len(fields) == 1:
+                    result[label].append(domain_entry(bare_domain(fields[0])))
+                else:
+                    validate_rule(fields)
+                    result[label].append(",".join(fields))
             except ValueError as exc:
                 raise ValueError(f"custom_rules.{label}[{index}]: {exc}") from exc
     return result
@@ -390,7 +347,9 @@ def exclude_subnets(rules, exclusions):
     """Subtract regional CIDRs without removing the rest of a covering route."""
     groups = {"IP-CIDR": [], "IP-CIDR6": []}
     for line in exclusions:
-        kind, address, *flags = conf_fields(line)
+        if "," not in line:
+            continue  # A DOMAIN-SET exclusion belongs to a different subscription.
+        kind, address, *flags = rule_fields(line)
         if kind not in groups or flags:
             continue  # Flagged exclusions retain their exact-match semantics.
         network = ip_network(address.strip())
@@ -487,6 +446,19 @@ def wildcard_covers(parent, child):
     return True
 
 
+def deduplicate_domains(entries):
+    """Keep the first occurrence unless a complete label suffix covers it."""
+    unique = dict.fromkeys(entries)
+    result = []
+    for entry in unique:
+        host = entry[1:].partition(".")[2] if entry.startswith(".") else entry
+        while host and "." + host not in unique:
+            host = host.partition(".")[2]
+        if not host:
+            result.append(entry)
+    return result
+
+
 def deduplicate_rules(rules):
     """Resolve equal matches, then drop covered domains and CIDRs in this region."""
     selected = {}
@@ -498,7 +470,7 @@ def deduplicate_rules(rules):
         kind = line.partition(",")[0].strip()
         key, preferred = line, False
         if kind in IP_TYPES:
-            _, value, *params = conf_fields(line)
+            _, value, *params = rule_fields(line)
             flags = frozenset(p.lower() for p in params)
             preferred = "no-resolve" in flags
             other = flags - {"no-resolve"}
@@ -510,7 +482,7 @@ def deduplicate_rules(rules):
             key = (kind, value, other)
         elif kind in {"DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD"}:
             try:
-                _, value, *flags = conf_fields(line)
+                _, value, *flags = rule_fields(line)
             except ValueError:
                 pass  # Keep unrecognized upstream lines for exact-text deduplication.
             else:
@@ -619,9 +591,7 @@ def deduplicate_rules(rules):
 def source_key(src):
     """Separate different selections of the same feed without relying on YAML order."""
     origin = src.get("url") or src["path"]
-    filters = {k: sorted(set(src[k])) for k in ("allow_types", "policies") if src.get(k)}
-    if src.get("format", "auto") != "auto":
-        filters["format"] = src["format"]
+    filters = {"allow_types": sorted(set(src["allow_types"]))} if src.get("allow_types") else {}
     return origin if not filters else origin + " " + json.dumps(filters, sort_keys=True, ensure_ascii=False)
 
 
@@ -632,12 +602,18 @@ def read_source_counts(path):
         counts = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as exc:
         raise ValueError(f"{path}: invalid source counts: {exc}") from exc
-    if not isinstance(counts, dict) or not counts or any(
-        not isinstance(group, dict) or not group
-        or any(type(count) is not int or count < 1 for count in group.values())
-        for group in counts.values()
-    ):
-        raise ValueError(f"{path}: invalid source counts")
+    invalid = ValueError(f"{path}: invalid source counts")
+    if not isinstance(counts, dict) or not counts:
+        raise invalid
+    for group in counts.values():
+        if not isinstance(group, dict) or not group:
+            raise invalid
+        for key, item in group.items():
+            if type(item) is int:  # Legacy versions only published RULE-SET.
+                item = group[key] = {"format": "rule-set", "count": item}
+            if (not isinstance(item, dict) or item.get("format") not in OUTPUT_FORMATS
+                    or type(item.get("count")) is not int or item["count"] < 1):
+                raise invalid
     return counts
 
 
@@ -653,35 +629,40 @@ def merge(root, cfg, *, source_counts=None):
     previous = read_source_counts(root / "Rule" / SOURCE_COUNTS)
     normalize_ws = options.get("normalize_whitespace", True)
     merged = {}
+    labels = set()
     source_exclusions = []
     for i, src in enumerate(sources):
         label = validate_source(src, i)
         source_exclusions.append(exclusions(src.get("exclude", []), normalize_ws, f"sources[{i}].exclude"))
-        merged.setdefault(label, [])
+        labels.add(label)
 
     by_label = cfg.get("exclude", {})
-    if not isinstance(by_label, dict) or set(by_label) - merged.keys():
+    if not isinstance(by_label, dict) or set(by_label) - labels:
         raise ValueError("exclude must map existing labels to lists of rules")
     blocked = {k: exclusions(v, normalize_ws, f"exclude.{k}") for k, v in by_label.items()}
     subnet_labels = options.get("exclude_subnets", [])
     if not isinstance(subnet_labels, list) or any(
-        not isinstance(label, str) or label not in merged for label in subnet_labels
+        not isinstance(label, str) or label not in labels for label in subnet_labels
     ):
         raise ValueError("exclude_subnets must be a list of existing labels")
-    custom = custom_rules(cfg, merged.keys(), normalize_ws)
+    custom = custom_rules(cfg, labels, normalize_ws)
     for src, local_blocked in zip(sources, source_exclusions):
         label = src["label"]
         origin = src.get("url") or src["path"]
         excluded = blocked.get(label, set()) | local_blocked
         try:
             text = fetch_url(origin) if src.get("url") else (root / origin).read_text(encoding="utf-8")
-            rules = source_rules(text, src, normalize_ws)
+            fmt, rules = source_rules(text, src, normalize_ws)
         except (OSError, ValueError, LookupError) as exc:
             raise ValueError(f"{label} ({origin}): {exc}") from exc
         # Compare only this feed's usable rules, before exclusions, deduplication
         # and custom rules can hide a truncated response or create a false alarm.
         key = source_key(src)
-        before = previous.get(label, {}).get(key)
+        history = previous.get(label, {}).get(key)
+        if history and src.get("format", "auto") == "auto" and history["format"] != fmt:
+            raise ValueError(f"{label} ({key}): {history['format']} -> {fmt}, "
+                             "check source and set format explicitly to approve the change")
+        before = history["count"] if history else None
         after = len(rules)
         if before is not None and (before - after) * 100 > limit * before:
             raise ValueError(
@@ -689,24 +670,29 @@ def merge(root, cfg, *, source_counts=None):
                 f"drop {(before - after) / before:.2%} exceeds {limit}%"
             )
         if source_counts is not None:
-            source_counts.setdefault(label, {})[key] = after
+            group = source_counts.setdefault(label, {})
+            # Explicit projections can share the same feed. Always track the
+            # auto selection for format-change detection, independent of order.
+            if key not in group or src.get("format", "auto") == "auto":
+                group[key] = {"format": fmt, "count": after}
         kept = [rule for rule in rules if rule not in excluded]
-        merged[label].extend(kept)
-        print(f"[INFO] {label} <= {origin}: {len(rules)} rules, excluded {len(rules) - len(kept)}")
+        merged.setdefault((label, fmt), []).extend(kept)
+        print(f"[INFO] {label} {fmt} <= {origin}: {len(rules)} rules, excluded {len(rules) - len(kept)}")
 
-    for label, rules in merged.items():
-        if custom.get(label):
-            excluded = blocked.get(label, set())
-            kept = [rule for rule in custom[label] if rule not in excluded]
-            rules.extend(kept)
-            print(f"[INFO] {label} <= custom_rules: {len(kept)} rules kept")
-        if label in subnet_labels:
+    for label, entries in custom.items():
+        for line in entries:
+            if line not in blocked.get(label, ()):
+                fmt = "rule-set" if "," in line else "domain-set"
+                merged.setdefault((label, fmt), []).append(line)
+
+    for (label, fmt), rules in merged.items():
+        if fmt == "rule-set" and label in subnet_labels:
             count = len(rules)
             rules = list(exclude_subnets(rules, blocked.get(label, set())))
             print(f"[INFO] {label} after subnet exclusions: {count} -> {len(rules)} rules")
         if options.get("deduplicate", True):
-            rules = deduplicate_rules(rules)
-        merged[label] = sorted(rules) if options.get("sort", False) else rules
+            rules = deduplicate_domains(rules) if fmt == "domain-set" else deduplicate_rules(rules)
+        merged[label, fmt] = sorted(rules) if options.get("sort", False) else rules
     return merged
 
 
@@ -717,38 +703,48 @@ def drop_limit(options):
     return limit
 
 
+def output_path(directory, label, fmt):
+    folder = directory / DOMAIN_DIR if fmt == "domain-set" else directory
+    return folder / f"{label}.list"
+
+
 def publish(directory, merged, options):
     changes = {}
-    for label, rules in merged.items():
-        path = directory / f"{label}.list"
+    for (label, fmt), rules in merged.items():
+        path = output_path(directory, label, fmt)
         old = path.read_text(encoding="utf-8") if path.exists() else ""
         previous = [s for s in old.splitlines() if s.strip() and not s.startswith("#")]
         before, after = len(previous), len(rules)
         if not after:
-            raise ValueError(f"{label}: empty subscription")
+            raise ValueError(f"{label} {fmt}: empty subscription")
         if previous == rules:
-            print(f"[INFO] {label}: unchanged ({after})")
+            print(f"[INFO] {label} {fmt}: unchanged ({after})")
             continue
         stamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         changes[path] = (
             f"# label: {label}\n# count: {after}\n# build: merge_rules.py\n"
             f"# generated: {stamp}\n" + "\n".join(rules) + "\n"
         )
-        print(f"[INFO] {label}: {before} -> {after} rules")
+        print(f"[INFO] {label} {fmt}: {before} -> {after} rules")
 
     # Validate the entire batch before staging files on the destination filesystem.
     directory.mkdir(parents=True, exist_ok=True)
     if changes:
         with TemporaryDirectory(dir=directory) as staging:
             for path, content in changes.items():
-                (Path(staging) / path.name).write_text(content, encoding="utf-8", newline="\n")
+                pending = Path(staging) / path.relative_to(directory)
+                pending.parent.mkdir(exist_ok=True)
+                pending.write_text(content, encoding="utf-8", newline="\n")
             for path in changes:
-                (Path(staging) / path.name).replace(path)
+                path.parent.mkdir(exist_ok=True)
+                (Path(staging) / path.relative_to(directory)).replace(path)
     if options.get("delete_orphan_outputs") is True:
-        for path in directory.glob("*.list"):
-            if path.stem not in merged:
-                path.unlink()
-                print(f"[INFO] removed orphan output: {path}")
+        expected = {output_path(directory, *key) for key in merged}
+        for folder in (directory, directory / DOMAIN_DIR):
+            for path in folder.glob("*.list"):
+                if path not in expected:
+                    path.unlink()
+                    print(f"[INFO] removed orphan output: {path}")
 
 
 def badge_svg(label, value, color):
@@ -773,21 +769,24 @@ def update_badges(directory):
     badges = directory / "badges"
     generated = []
     for region, (label, color) in BADGE_REGIONS.items():
-        path = directory / f"{region}.list"
-        if not path.exists():
+        paths = {fmt: output_path(directory, region, fmt) for fmt in OUTPUT_FORMATS}
+        if not any(path.exists() for path in paths.values()) and not (badges / f"{region}.svg").exists():
             continue
-        lines = path.read_text(encoding="utf-8").splitlines()
-        count = sum(1 for line in lines if line.strip() and not line.startswith("#"))
-        for line in lines:
-            if line.startswith("# generated: "):
-                stamp = line.removeprefix("# generated: ").replace("Z", "+00:00")
-                try:
-                    generated.append(datetime.fromisoformat(stamp))
-                except ValueError:
-                    print(f"[WARN] ignoring invalid timestamp in {path.name}", file=sys.stderr)
-                break
-        badges.mkdir(exist_ok=True)
-        (badges / f"{region}.svg").write_text(badge_svg(label, f"{count:,}", color), encoding="utf-8")
+        for fmt, path in paths.items():
+            prefix = f"{DOMAIN_DIR}_" if fmt == "domain-set" else ""
+            badge = badges / f"{prefix}{region}.svg"
+            lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+            count = sum(1 for line in lines if line.strip() and not line.startswith("#"))
+            for line in lines:
+                if line.startswith("# generated: "):
+                    stamp = line.removeprefix("# generated: ").replace("Z", "+00:00")
+                    try:
+                        generated.append(datetime.fromisoformat(stamp))
+                    except ValueError:
+                        print(f"[WARN] ignoring invalid timestamp in {path.name}", file=sys.stderr)
+                    break
+            badges.mkdir(exist_ok=True)
+            badge.write_text(badge_svg(label, f"{count:,}", color), encoding="utf-8")
     if generated:
         latest = max(generated).astimezone(timezone(timedelta(hours=8)))
         svg = badge_svg("最后更新", latest.strftime("%Y-%m-%d %H:%M UTC+8"), "#08796b")

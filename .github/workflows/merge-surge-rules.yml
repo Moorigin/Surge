@@ -67,4 +67,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: surge-merged-lists
-          path: Rule/*.list
+          path: |
+            Rule/*.list
+            Rule/Domain_Set/*.list
+          if-no-files-found: error
