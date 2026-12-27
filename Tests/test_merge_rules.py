@@ -1033,8 +1033,11 @@ class MergeTests(unittest.TestCase):
                          ".1.example", "site.net", ".example.net", "other.test"])
         self.assertEqual(self.auto_report(), {"count": 2, "rules": [
             {"domain": ".example.org", "regions": ["A"], "matched_rule": "DOMAIN-SUFFIX,example.org"},
-            {"domain": "0.example", "regions": ["A"], "matched_rule": "DOMAIN,0.example"}]})
-        self.assertIn("# count: 0", self.exceptions.read_text())
+            {"domain": "0.example", "regions": ["A"], "matched_rule": "DOMAIN,0.example"}],
+            "exception_count": 1, "exceptions": [
+            {"domain": "api.example.net", "regions": ["A"], "matched_rule": "DOMAIN,api.example.net",
+             "ads_suffix": ".example.net"}]})
+        self.assertEqual(self.domain_lines(self.exceptions), ["api.example.net"])
         self.assertIn("广告自动排除 2", (self.out / "badges/Ads_Auto_Exclude.svg").read_text())
         self.assertIn("DOMAIN-SUFFIX,Example.Org.", self.a.read_text())
         counts = json.loads((self.out / merger.SOURCE_COUNTS).read_text())
@@ -1051,7 +1054,8 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(self.domain_lines(self.out / "Ads.list"), ["DOMAIN,extra.test"])
         self.assertEqual(self.auto_report(), {"count": 2, "rules": [
             {"domain": ".cdn.test", "regions": ["B"], "matched_rule": "DOMAIN-SUFFIX,cdn.test"},
-            {"domain": "0.example", "regions": ["A", "B"], "matched_rule": "DOMAIN,0.example"}]})
+            {"domain": "0.example", "regions": ["A", "B"], "matched_rule": "DOMAIN,0.example"}],
+            "exception_count": 0, "exceptions": []})
         self.assertEqual(self.domain_lines(self.out / "Domain_Set/B.list"), ["0.example", ".cdn.test"])
         self.cfg["options"]["ads_auto_exclude"] = ["A"]
         self.build()
@@ -1094,9 +1098,63 @@ class MergeTests(unittest.TestCase):
         self.cfg["options"]["ads_auto_exclude"] = []
         self.build()
         self.assertIn("2.example", self.domain_lines(self.ads))
-        self.assertEqual(self.auto_report(), {"count": 0, "rules": []})
+        self.assertEqual(self.auto_report(), {"count": 0, "rules": [], "exception_count": 0, "exceptions": []})
         self.assertIn("广告自动排除 0", (self.out / "badges/Ads_Auto_Exclude.svg").read_text())
         self.assertEqual(self.domain_lines(self.exceptions), [".root.test"])
+
+    def test_ads_auto_child_scope_and_cross_region_dedup(self):
+        self.setup_ads([".tracker.test", "exact.test", ".ads.site.test"])
+        (self.root / "more.conf").write_text("api.tracker.test\n.pay.tracker.test\n")
+        self.cfg["sources"].append({"label": "B", "path": "more.conf"})
+        self.cfg["custom_rules"] = {"A": [
+            "DOMAIN,API.Tracker.Test.", "DOMAIN-SUFFIX,pay.tracker.test", "DOMAIN,img.pay.tracker.test",
+            "DOMAIN,tracker.test", "DOMAIN,badtracker.test", "DOMAIN,a.exact.test",
+            "DOMAIN-SUFFIX,site.test", "DOMAIN,x.tracker.test,extended-matching",
+            "DOMAIN-KEYWORD,adword", "DOMAIN-WILDCARD,*.banner.tracker.test"]}
+        self.cfg["options"] = {"ads_auto_exclude": ["B", "A"]}
+        self.build()
+        self.assertEqual(self.domain_lines(self.ads), [".tracker.test", "exact.test", ".ads.site.test"])
+        self.assertEqual(self.domain_lines(self.exceptions), [".pay.tracker.test", "api.tracker.test"])
+        report = self.auto_report()
+        self.assertEqual((report["count"], report["exception_count"]), (0, 2))
+        for entry in report["exceptions"]:
+            self.assertEqual(entry["regions"], ["A", "B"])
+            self.assertEqual(entry["ads_suffix"], ".tracker.test")
+        self.assertIn("广告例外 2", self.exception_badge.read_text())
+
+    def test_ads_auto_only_surviving_parents_generate_exceptions(self):
+        self.setup_ads([".gone.test", ".keep.test", ".child.keep.test", "other.test"])
+        self.cfg["custom_rules"] = {"A": ["DOMAIN-SUFFIX,gone.test", "DOMAIN-SUFFIX,child.keep.test",
+                                           "DOMAIN,deleted.keep.test", "DOMAIN,hidden.keep.test",
+                                           "DOMAIN-KEYWORD,hidden", "api.gone.test"]}
+        self.cfg["exclude"] = {"A": ["DOMAIN,deleted.keep.test"]}
+        self.cfg["options"] = {"ads_auto_exclude": ["A"]}
+        self.build()
+        self.assertEqual(self.domain_lines(self.ads), [".keep.test", "other.test"])
+        self.assertEqual(self.auto_report()["count"], 2)
+        self.assertEqual(self.domain_lines(self.exceptions), [".child.keep.test"])
+        self.assertEqual(self.auto_report()["exceptions"][0]["ads_suffix"], ".keep.test")
+
+    def test_ads_auto_child_manual_priority_and_refresh(self):
+        self.setup_ads([".root.test"])
+        self.cfg["custom_rules"] = {"A": ["DOMAIN,x.pay.root.test", "DOMAIN,api.root.test",
+                                           "DOMAIN,login.root.test"]}
+        self.cfg["exclude"] = {"Ads": [".pay.root.test", "api.root.test"]}
+        self.cfg["options"] = {"ads_auto_exclude": ["A"]}
+        self.build()
+        self.assertEqual(self.domain_lines(self.exceptions), [".pay.root.test", "api.root.test", "login.root.test"])
+        self.assertEqual([r["domain"] for r in self.auto_report()["exceptions"]], ["login.root.test"])
+        self.cfg["custom_rules"]["A"].pop()
+        self.build()
+        self.assertEqual(self.domain_lines(self.exceptions), [".pay.root.test", "api.root.test"])
+        self.assertEqual(self.auto_report()["exceptions"], [])
+        self.cfg["exclude"]["Ads"] = []
+        self.build()
+        self.assertEqual(self.auto_report()["exception_count"], 2)
+        self.cfg["options"]["ads_auto_exclude"] = []
+        self.build()
+        self.assertEqual(self.domain_lines(self.exceptions), ["empty-ads-exclude.invalid"])
+        self.assertEqual(self.auto_report()["exception_count"], 0)
 
     def test_ads_auto_bad_options_fail_before_download(self):
         self.setup_ads([".foo.example"])

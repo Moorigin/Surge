@@ -669,8 +669,8 @@ def comparable_domain(line, fmt):
     return None
 
 
-def exclude_matching_ads(merged, regions):
-    """Remove equal matches only, before an Ads suffix can hide its children."""
+def regional_domain_index(merged, regions):
+    """Index only the selected regions' published domain conditions."""
     index = {}
     for (label, fmt), lines in merged.items():
         if label in regions:
@@ -678,7 +678,11 @@ def exclude_matching_ads(merged, regions):
                 key = comparable_domain(line, fmt)
                 if key is not None:
                     index.setdefault(key, set()).add(label)
+    return index
 
+
+def exclude_matching_ads(merged, index):
+    """Remove equal matches before an Ads suffix can hide its children."""
     removed = set()
     for fmt in OUTPUT_FORMATS:
         target = ("Ads", fmt)
@@ -692,17 +696,32 @@ def exclude_matching_ads(merged, regions):
             else:
                 kept.append(line)
         merged[target] = kept
-
-    report = []
-    for key in sorted(removed):
-        rule = "DOMAIN-SUFFIX," + key[1:] if key.startswith(".") else "DOMAIN," + key
-        report.append({"domain": key, "regions": sorted(index[key]), "matched_rule": rule})
-    totals = {region: sum(region in index[key] for key in removed) for region in sorted(regions)}
-    print(f"[INFO] Ads auto exclusions: {len(report)} unique, by region: {totals}")
-    return report
+    return removed
 
 
-def merge(root, cfg, *, source_counts=None, auto_exclusions=None):
+def regional_ads_exceptions(ads, index):
+    """Map each regional child to its nearest surviving Ads ancestor suffix."""
+    if not index:
+        return {}
+    suffixes = {entry for entry in ads if entry.startswith(".")}
+    matches = {}
+    if suffixes:
+        for key in index:
+            # Skip the host itself: an exact host and its same-name suffix differ.
+            parent = key.removeprefix(".").partition(".")[2]
+            for suffix in domain_suffixes(parent):
+                if suffix in suffixes:
+                    matches[key] = suffix
+                    break
+    return matches
+
+
+def ads_report_entry(key, index):
+    rule = "DOMAIN-SUFFIX," + key[1:] if key.startswith(".") else "DOMAIN," + key
+    return {"domain": key, "regions": sorted(index[key]), "matched_rule": rule}
+
+
+def merge(root, cfg, *, source_counts=None, auto_report=None):
     check_fields(cfg, "config", {"sources", "custom_rules", "exclude", "options"})
     sources = cfg.get("sources")
     if not isinstance(sources, list) or not sources:
@@ -789,16 +808,26 @@ def merge(root, cfg, *, source_counts=None, auto_exclusions=None):
     for label, fmt in merged:
         if label != "Ads":
             finalize(label, fmt)
-    if regions:
-        report = exclude_matching_ads(merged, set(regions))
-        if auto_exclusions is not None:
-            auto_exclusions.extend(report)
+    index = regional_domain_index(merged, set(regions))
+    removed = exclude_matching_ads(merged, index) if index else set()
     for fmt in OUTPUT_FORMATS:
         if ("Ads", fmt) in merged:
             finalize("Ads", fmt)
+    exceptions = []
     if ADS in merged:
         # Source-local exclusions must not exempt matches from other sources.
-        merged[ADS_EXCLUDE] = ads_exceptions(merged[ADS], blocked.get("Ads", ()))
+        manual = set(ads_exceptions(merged[ADS], blocked.get("Ads", ())))
+        automatic = regional_ads_exceptions(merged[ADS], index)
+        merged[ADS_EXCLUDE] = deduplicate_domains(sorted(manual.union(automatic)))
+        exceptions = [dict(ads_report_entry(key, index), ads_suffix=automatic[key])
+                      for key in merged[ADS_EXCLUDE] if key not in manual]
+    if regions:
+        totals = {region: sum(region in index[key] for key in removed) for region in sorted(set(regions))}
+        print(f"[INFO] Ads auto exclusions: {len(removed)} unique, by region: {totals}")
+        print(f"[INFO] Ads auto subdomain exceptions: {len(exceptions)}")
+    if auto_report is not None:
+        auto_report.update(count=len(removed), rules=[ads_report_entry(k, index) for k in sorted(removed)],
+                           exception_count=len(exceptions), exceptions=exceptions)
     return merged
 
 
@@ -814,7 +843,7 @@ def output_path(directory, label, fmt):
     return folder / f"{label}.list"
 
 
-def publish(directory, merged, options, *, auto_exclusions=()):
+def publish(directory, merged, options, *, auto_report=None):
     changes = {}
     for (label, fmt), rules in merged.items():
         path = output_path(directory, label, fmt)
@@ -842,8 +871,9 @@ def publish(directory, merged, options, *, auto_exclusions=()):
     # Clear stale matches when the feature is disabled, even if orphan lists are retained.
     report_path = directory / ADS_AUTO_REPORT
     if options.get("ads_auto_exclude") or report_path.exists():
-        count = len(auto_exclusions)
-        report = json.dumps({"count": count, "rules": auto_exclusions}, ensure_ascii=False, indent=2) + "\n"
+        data = auto_report or {"count": 0, "rules": [], "exception_count": 0, "exceptions": []}
+        count = data["count"]
+        report = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
         badge = directory / "badges" / "Ads_Auto_Exclude.svg"
         for path, content in ((report_path, report), (badge, badge_svg("广告自动排除", f"{count:,}", "#475569"))):
             if not path.exists() or path.read_text(encoding="utf-8") != content:
@@ -924,9 +954,9 @@ def main(root=ROOT):
     cfg = yaml.load((root / "Config/rule-sources.yaml").read_text(encoding="utf-8"), Loader=ConfigLoader)
     directory = root / "Rule"
     counts = {}
-    auto_exclusions = []
-    merged = merge(root, cfg, source_counts=counts, auto_exclusions=auto_exclusions)
-    publish(directory, merged, cfg.get("options", {}), auto_exclusions=auto_exclusions)
+    auto_report = {}
+    merged = merge(root, cfg, source_counts=counts, auto_report=auto_report)
+    publish(directory, merged, cfg.get("options", {}), auto_report=auto_report)
     update_badges(directory)
 
     # Advance the baseline only after the entire batch succeeds, even if

@@ -529,7 +529,8 @@ exclude:
   Ads: []
 
 options:
-  # 仅移除与这些地区范围完全相同的 Ads 条目，保留独立的子域名拦截。省略或 [] 关闭。
+  # 移除范围相同的 Ads 条目。若 Ads 上级后缀仍覆盖地区子域名，将子域名写入 Ads_Exclude.list。
+  # 地区后缀下独立的 Ads 子域名继续拦截。省略或 [] 关闭这两项自动处理。
   ads_auto_exclude: [Mainland_China, Hong_Kong, Japan, United_States]
   exclude_subnets: [Mainland_China, Hong_Kong, Japan, United_States]  # 仅这些地区按地址范围扣除无参数的 CIDR 排除项
   sort: true                    # 按规则文本排序，关闭后保留来源顺序
