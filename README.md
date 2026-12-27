@@ -16,6 +16,7 @@
 ![香港域名数](Rule/badges/Domain_Set_Hong_Kong.svg)
 ![日本域名数](Rule/badges/Domain_Set_Japan.svg)
 ![美国域名数](Rule/badges/Domain_Set_United_States.svg)
+[![广告域名数](Rule/badges/Domain_Set_Ads.svg)](Rule/Domain_Set/Ads.list)
 
 本仓库将上游规则和自定义规则按地区合并，生成可供 Surge 订阅的 `.list` 文件。每个地区可以单独订阅，使用哪个策略由你的 Surge 配置决定。
 
@@ -42,11 +43,13 @@ RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_Chi
 
 ### DOMAIN-SET 订阅
 
-同一地区可以同时发布两种订阅，按需分别添加。域名数为 0 时没有可用的域名订阅。启用后将下例中的地区名替换为对应的 `label`，例如 `Japan`，并选择策略。完整规则仍使用上表中的地址。
+**广告拦截**可单独订阅 [Ads.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads.list)。该列表由 [AWAvenue Ads Rule](https://github.com/TG-Twilight/AWAvenue-Ads-Rule) 的 [Surge 域名集](https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Surge.list) 去重、排序后生成，沿用[上游 GPLv3 许可](https://github.com/TG-Twilight/AWAvenue-Ads-Rule/blob/main/LICENSE)。如需拦截广告，将下行放在 `[Rule]` 中各地区分流规则之前。
 
 ```ini
-DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Mainland_China.list,DIRECT
+DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads.list,REJECT
 ```
+
+同一标签可以同时发布两种订阅，按需分别添加。域名数为 0 时没有可用的域名订阅。其他域名集的地址使用对应的 `label` 替换文件名中的 `Ads`，并选择合适的策略。
 
 按 [Surge 域名集格式](https://manual.nssurge.com/rules/domain.html)，`example.com` 只匹配该域名，`.example.com` 匹配域名本身和所有子域名。同一订阅内忽略大小写、去掉末尾的点并去重。例如 `.example.com` 覆盖 `example.com`、`a.example.com` 和 `.a.example.com`，保留 `notexample.com`。两个订阅独立去重，跨地区也互不影响。
 
@@ -252,7 +255,7 @@ IPv4 和 IPv6 网段分别检查。例如，同一地区已有 `IP-CIDR,192.0.2.
 
 ## GitHub Actions 自动更新
 
-顶部的状态徽章显示 `main` 分支的工作流状态。两排地区徽章分别统计 RULE-SET 和 DOMAIN-SET 的实际条数。最后更新时间取四个地区中最近一次规则变更的北京时间，检查后内容未变时保留原时间。
+顶部的状态徽章显示 `main` 分支的工作流状态。两排徽章分别统计 RULE-SET 和 DOMAIN-SET 的实际条数。最后更新时间取各地区和广告订阅中最近一次规则变更的北京时间，检查后内容未变时保留原时间。
 
 [Merge Surge Rules](https://github.com/Moorigin/Surge/actions/workflows/merge-surge-rules.yml) 支持三种触发方式。
 

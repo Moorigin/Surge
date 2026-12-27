@@ -24,6 +24,7 @@ BADGE_REGIONS = {
     "Hong_Kong": ("香港", "#be3455"),
     "Japan": ("日本", "#7953b4"),
     "United_States": ("美国", "#2563ac"),
+    "Ads": ("广告", "#be3455"),
 }
 RULE_TYPES = {
     "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD",
