@@ -25,6 +25,7 @@ BADGE_REGIONS = {
     "Japan": ("日本", "#7953b4"),
     "United_States": ("美国", "#2563ac"),
     "Ads": ("广告", "#be3455"),
+    "Ads_Exclude": ("广告例外", "#08796b"),
 }
 RULE_TYPES = {
     "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD",
@@ -44,6 +45,8 @@ FLAG_TYPES = {
 }
 OUTPUT_FORMATS = ("rule-set", "domain-set")
 DOMAIN_DIR = "Domain_Set"
+ADS = ("Ads", "domain-set")
+ADS_EXCLUDE = ("Ads_Exclude", "domain-set")
 
 
 class ConfigLoader(yaml.SafeLoader):
@@ -81,6 +84,8 @@ def validate_source(src, index):
     label = src.get("label")
     if not isinstance(label, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", label):
         raise ValueError(f"{path}: invalid label {label!r}")
+    if label.casefold() == ADS_EXCLUDE[0].casefold():
+        raise ValueError(f"{path}: Ads_Exclude is generated from exclude.Ads")
     if ("url" in src) == ("path" in src):
         raise ValueError(f"{path}: specify exactly one url or path")
     origin = src.get("url", src.get("path"))
@@ -447,17 +452,51 @@ def wildcard_covers(parent, child):
     return True
 
 
+def domain_suffixes(host):
+    """Yield only complete label suffixes, including the host itself."""
+    while host:
+        yield "." + host
+        host = host.partition(".")[2]
+
+
 def deduplicate_domains(entries):
     """Keep the first occurrence unless a complete label suffix covers it."""
     unique = dict.fromkeys(entries)
     result = []
     for entry in unique:
         host = entry[1:].partition(".")[2] if entry.startswith(".") else entry
-        while host and "." + host not in unique:
-            host = host.partition(".")[2]
-        if not host:
+        if not any(suffix in unique for suffix in domain_suffixes(host)):
             result.append(entry)
     return result
+
+
+def ads_exceptions(ads, exclusions):
+    """Keep only global domain exclusions that still intersect the published Ads set."""
+    requested = {entry for entry in exclusions if "," not in entry}
+    if not requested:
+        return []
+    active = set(ads)
+    # An exact exception can still match a suffix rule at its own or a higher level.
+    needed = {entry for entry in requested
+              if any(s in active for s in domain_suffixes(entry.removeprefix(".")))}
+    # A suffix exception can also contain surviving exact or narrower Ads rules.
+    if any(entry.startswith(".") for entry in requested):
+        for entry in active:
+            needed.update(s for s in domain_suffixes(entry.removeprefix(".")) if s in requested)
+    return deduplicate_domains(sorted(needed))
+
+
+def empty_ads_placeholder(ads):
+    """Keep the URL loadable without exempting any host matched by Ads."""
+    active = set(ads)
+    if ".invalid" in active:
+        raise ValueError("Ads covers the reserved .invalid namespace")
+    index = 0
+    while True:
+        name = f"empty-ads-exclude{index or ''}.invalid"
+        if name not in active and "." + name not in active:
+            return name
+        index += 1
 
 
 def deduplicate_rules(rules):
@@ -694,6 +733,9 @@ def merge(root, cfg, *, source_counts=None):
         if options.get("deduplicate", True):
             rules = deduplicate_domains(rules) if fmt == "domain-set" else deduplicate_rules(rules)
         merged[label, fmt] = sorted(rules) if options.get("sort", False) else rules
+    if ADS in merged:
+        # Source-local exclusions must not exempt matches from other sources.
+        merged[ADS_EXCLUDE] = ads_exceptions(merged[ADS], blocked.get("Ads", ()))
     return merged
 
 
@@ -715,16 +757,22 @@ def publish(directory, merged, options):
         path = output_path(directory, label, fmt)
         old = path.read_text(encoding="utf-8") if path.exists() else ""
         previous = [s for s in old.splitlines() if s.strip() and not s.startswith("#")]
-        before, after = len(previous), len(rules)
-        if not after:
+        is_exception_set = (label, fmt) == ADS_EXCLUDE
+        was_placeholder = is_exception_set and "# count: 0" in old.splitlines()
+        before, after = 0 if was_placeholder else len(previous), len(rules)
+        placeholder = not after and is_exception_set
+        if placeholder:
+            rules = [empty_ads_placeholder(merged[ADS])]
+        elif not after:
             raise ValueError(f"{label} {fmt}: empty subscription")
-        if previous == rules:
+        if previous == rules and placeholder == was_placeholder:
             print(f"[INFO] {label} {fmt}: unchanged ({after})")
             continue
         stamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        note = "# No active exceptions. Reserved .invalid placeholder only.\n" if placeholder else ""
         changes[path] = (
             f"# label: {label}\n# count: {after}\n# build: merge_rules.py\n"
-            f"# generated: {stamp}\n" + "\n".join(rules) + "\n"
+            f"# generated: {stamp}\n" + note + "\n".join(rules) + "\n"
         )
         print(f"[INFO] {label} {fmt}: {before} -> {after} rules")
 
@@ -770,7 +818,8 @@ def update_badges(directory):
     badges = directory / "badges"
     generated = []
     for region, (label, color) in BADGE_REGIONS.items():
-        paths = {fmt: output_path(directory, region, fmt) for fmt in OUTPUT_FORMATS}
+        formats = ("domain-set",) if region == ADS_EXCLUDE[0] else OUTPUT_FORMATS
+        paths = {fmt: output_path(directory, region, fmt) for fmt in formats}
         if not any(path.exists() for path in paths.values()) and not (badges / f"{region}.svg").exists():
             continue
         for fmt, path in paths.items():
@@ -778,6 +827,8 @@ def update_badges(directory):
             badge = badges / f"{prefix}{region}.svg"
             lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
             count = sum(1 for line in lines if line.strip() and not line.startswith("#"))
+            if (region, fmt) == ADS_EXCLUDE and "# count: 0" in lines:
+                count = 0  # Ignore the empty-set placeholder.
             for line in lines:
                 if line.startswith("# generated: "):
                     stamp = line.removeprefix("# generated: ").replace("Z", "+00:00")
@@ -788,6 +839,8 @@ def update_badges(directory):
                     break
             badges.mkdir(exist_ok=True)
             badge.write_text(badge_svg(label, f"{count:,}", color), encoding="utf-8")
+    if not output_path(directory, *ADS_EXCLUDE).exists():
+        (badges / f"{DOMAIN_DIR}_{ADS_EXCLUDE[0]}.svg").unlink(missing_ok=True)
     if generated:
         latest = max(generated).astimezone(timezone(timedelta(hours=8)))
         svg = badge_svg("最后更新", latest.strftime("%Y-%m-%d %H:%M UTC+8"), "#08796b")

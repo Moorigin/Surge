@@ -17,6 +17,7 @@
 ![日本域名数](Rule/badges/Domain_Set_Japan.svg)
 ![美国域名数](Rule/badges/Domain_Set_United_States.svg)
 [![广告域名数](Rule/badges/Domain_Set_Ads.svg)](Rule/Domain_Set/Ads.list)
+[![广告例外数](Rule/badges/Domain_Set_Ads_Exclude.svg)](Rule/Domain_Set/Ads_Exclude.list)
 
 本仓库将上游规则和自定义规则按地区合并，生成可供 Surge 订阅的 `.list` 文件。每个地区可以单独订阅，使用哪个策略由你的 Surge 配置决定。
 
@@ -43,13 +44,15 @@ RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_Chi
 
 ### DOMAIN-SET 订阅
 
-**广告拦截**可单独订阅 [Ads.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads.list)。该列表由 [AWAvenue Ads Rule](https://github.com/TG-Twilight/AWAvenue-Ads-Rule) 的 [Surge 域名集](https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Surge.list) 去重、排序后生成，沿用[上游 GPLv3 许可](https://github.com/TG-Twilight/AWAvenue-Ads-Rule/blob/main/LICENSE)。如需拦截广告，将下行放在 `[Rule]` 中各地区分流规则之前。
+**广告拦截和例外**使用 [Ads.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads.list) 和 [Ads_Exclude.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads_Exclude.list)。在 Surge 的 `[Rule]` 中，用下面这一行**替换原来的单独 Ads 拦截规则**，放在各地区分流规则之前。保留旧的 `DOMAIN-SET,…/Ads.list,REJECT` 会导致例外域名再次被拦截。
 
 ```ini
-DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads.list,REJECT
+AND,((DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads.list),(NOT,((DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads_Exclude.list)))),REJECT
 ```
 
-同一标签可以同时发布两种订阅，按需分别添加。域名数为 0 时没有可用的域名订阅。其他域名集的地址使用对应的 `label` 替换文件名中的 `Ads`，并选择合适的策略。
+这条 [Surge 逻辑规则](https://manual.nssurge.com/rules/logical.html) 仅在域名命中 Ads 且未命中例外时执行 `REJECT`。命中例外时继续匹配后续规则，不强制直连。首次设置或修改例外后，请在 Surge 中刷新这两个域名集。
+
+Ads 来源为 [AWAvenue Ads Rule](https://github.com/TG-Twilight/AWAvenue-Ads-Rule) 的 [Surge 域名集](https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Surge.list)，合并时去重、排序，沿用[上游 GPLv3 许可](https://github.com/TG-Twilight/AWAvenue-Ads-Rule/blob/main/LICENSE)。其他标签的域名集按 `Rule/Domain_Set/<label>.list` 单独订阅，不需要广告例外规则。
 
 按 [Surge 域名集格式](https://manual.nssurge.com/rules/domain.html)，`example.com` 只匹配该域名，`.example.com` 匹配域名本身和所有子域名。同一订阅内忽略大小写、去掉末尾的点并去重。例如 `.example.com` 覆盖 `example.com`、`a.example.com` 和 `.a.example.com`，保留 `notexample.com`。两个订阅独立去重，跨地区也互不影响。
 
@@ -65,14 +68,23 @@ custom_rules:
 
 exclude:
   Ads:
-    - "metrics.example.org"
-    - ".promo.example.org"
+    - "api.tracker.example.com"
+    - ".pay.tracker.example.com"
 ```
 
 - **添加拦截**时，`banner.example.com` 只匹配该域名，`.tracker.example.com` 匹配 `tracker.example.com` 及其所有子域名。要加入 [Ads.list](Rule/Domain_Set/Ads.list)，直接写域名。带 `DOMAIN,` 或 `DOMAIN-SUFFIX,` 的规则会进入独立的 RULE-SET。
-- **排除条目**时，按原条目写法保留或省略前导点。上例从所有 Ads 来源和自定义规则中移除精确条目 `metrics.example.org` 和后缀条目 `.promo.example.org`。排除先于去重执行，其他标签不受影响。
+- **设置例外**时，使用顶层 `exclude.Ads`。不带前导点只排除该域名，带前导点同时排除其所有子域名。来源内的 `exclude` 仅删除本来源的对应条目，不生成全局例外。
 
-排除条目不会创建放行规则。例如，若列表中仍有 `.example.org`，它仍会拦截 `metrics.example.org`。如需单独放行该域名，可在 Surge 的 `[Rule]` 中将 `DOMAIN,metrics.example.org,DIRECT` 放在 Ads 订阅之前。
+| 示例请求 | Ads 处理结果 |
+| --- | --- |
+| `api.tracker.example.com` | 精确例外，继续分流 |
+| `cdn.api.tracker.example.com` | 仍被 `.tracker.example.com` 拦截 |
+| `pay.tracker.example.com`、`img.pay.tracker.example.com` | 后缀例外，继续分流 |
+| `tracker.example.com`、`other.tracker.example.com` | 继续拦截 |
+
+Action 先从 Ads 上游和自定义规则中移除与排除项完全相同的条目，再合并去重。只有仍与 Ads 拦截范围重叠的域名例外才写入 `Ads_Exclude.list`，并合并被上级例外覆盖的子项。因此例外数可能少于配置条数。`Ads_Exclude` 由脚本生成，无需在 `sources` 中添加。
+
+**清空例外**时，将 `exclude` 下的 Ads 恢复为 `Ads: []`。没有生效的例外时，Action 仍会发布 `Ads_Exclude.list`，用一个 [保留的 .invalid 域名](https://www.rfc-editor.org/rfc/rfc6761.html#section-6.4) 作精确占位，避免空文件并替换旧例外。占位项不匹配 Ads，文件头和徽章均计为 0。无需更改上面的逻辑规则。
 
 ## 在 rule-sources.yaml 中维护规则
 
@@ -224,11 +236,11 @@ sources:
       - "DOMAIN-SUFFIX,capcut.com"
 ```
 
-排除在去重前执行，按**转换后的输出格式**填写。DOMAIN-SET 用 `example.com` 或 `.example.com`，忽略大小写。排除 `.example.com` 后，原有的 `api.example.com` 可以保留。单独排除 `api.example.com` 无法阻止更宽的 `.example.com` 匹配该域名。
+排除在去重前执行，按**转换后的输出格式**填写。DOMAIN-SET 用 `example.com` 或 `.example.com`，忽略大小写。除上述 Ads 组合规则外，排除只删除对应条目。例如，单独排除 `api.example.com` 无法阻止更宽的 `.example.com` 匹配该域名。
 
 RULE-SET 默认按规整空白后的**整条规则精确匹配**，区分大小写，`*` 不会展开。例如，排除 `DOMAIN-SUFFIX,example.com` 不会移除 `DOMAIN,api.example.com`。
 
-排除一行只会删除这条规则。美国订阅已排除 `DOMAIN-KEYWORD,tiktok`，因此 `DOMAIN-SUFFIX,tiktok.com` 和 `DOMAIN-WILDCARD,*tiktok*.akamaized.net` 等具体规则会保留。如果希望单个域名始终使用指定策略，可把例外规则写在 Surge 的 `RULE-SET` 之前。
+美国订阅已排除 `DOMAIN-KEYWORD,tiktok`，因此 `DOMAIN-SUFFIX,tiktok.com` 和 `DOMAIN-WILDCARD,*tiktok*.akamaized.net` 等具体规则会保留。如果希望单个域名始终使用指定策略，可把例外规则写在 Surge 的 `RULE-SET` 之前。
 
 **按地址范围排除**已在中国大陆、香港、日本和美国启用。各地区独立处理 `exclude` 中的网段，互不影响。地区级排除项中不带附加参数的 `IP-CIDR` 和 `IP-CIDR6` 按地址范围生效。若上游或自定义规则覆盖更大的网段，脚本会拆分该网段，保留排除范围之外的地址及原有参数。带参数的排除项和来源级排除仍按完整规则匹配。
 

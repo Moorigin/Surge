@@ -518,6 +518,8 @@ exclude:
   United_States:
     - "DOMAIN-SUFFIX,snssdk.com"
     - "DOMAIN-KEYWORD,tiktok"
+  # Ads 例外仅写域名。api.example.com 只排除自身，.api.example.com 同时排除子域名。
+  # 仍被拦截的例外自动写入 Ads_Exclude.list。请使用 README 中的 AND / NOT 组合规则。
   Ads: []
 
 options:

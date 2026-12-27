@@ -1007,6 +1007,107 @@ class MergeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid"):
             merger.source_rules(typed + "\nGEOIP,XXX", src, True)
 
+    def setup_ads(self, entries):
+        (self.root / "ads.list").write_text("\n".join(entries))
+        self.cfg["sources"].append({"label": "Ads", "path": "ads.list"})
+        self.ads = self.out / "Domain_Set/Ads.list"
+        self.exceptions = self.out / "Domain_Set/Ads_Exclude.list"
+        self.exception_badge = self.out / "badges/Domain_Set_Ads_Exclude.svg"
+
+    @staticmethod
+    def domain_lines(path):
+        return [line for line in path.read_text().splitlines() if line and not line.startswith("#")]
+
+    def test_ads_exception_matching_and_independent_source_counts(self):
+        self.setup_ads([".example.com", "api.example.com", ".pay.example.com", ".tracker.net",
+                        "removed.test", ".otherexample.org"])
+        self.cfg["custom_rules"] = {"Ads": [".custom.test", "removed.test"]}
+        self.cfg["exclude"] = {"Ads": ["API.Example.Com.", ".pay.example.com", "x.pay.example.com",
+                                       ".PAY.EXAMPLE.COM", "removed.test", ".example.org", "unused.test",
+                                       "img.custom.test", "DOMAIN,foo.example.com", "IP-ASN,64500"]}
+        self.build()
+        ads = self.domain_lines(self.ads)
+        exceptions = self.domain_lines(self.exceptions)
+        self.assertEqual(exceptions, [".pay.example.com", "api.example.com", "img.custom.test"])
+        self.assertNotIn("removed.test", ads)
+        self.assertIn(".example.com", ads)
+        self.assertIn("广告例外 3", self.exception_badge.read_text())
+        counts = json.loads((self.out / merger.SOURCE_COUNTS).read_text())
+        self.assertEqual(counts["Ads"]["ads.list"]["count"], 6)
+        self.assertNotIn("Ads_Exclude", counts)
+
+        def matches(host, entries):
+            return any(host == item.lstrip(".") or (item.startswith(".") and host.endswith(item))
+                       for item in entries)
+
+        for host in ("api.example.com", "pay.example.com", "a.pay.example.com", "img.custom.test"):
+            self.assertTrue(matches(host, ads) and matches(host, exceptions), host)
+        for host in ("example.com", "a.api.example.com", "other.example.com", "notpay.example.com",
+                     "tracker.net", "otherexample.org", "cdn.custom.test"):
+            self.assertTrue(matches(host, ads) and not matches(host, exceptions), host)
+
+    def test_ads_exception_apex_and_nested_survivors(self):
+        self.setup_ads([".a.example", ".b.example", "cdn.b.example", "c.example", "d.example"])
+        self.cfg["exclude"] = {"Ads": ["a.example", ".b.example", ".c.example", "d.example"]}
+        self.build()
+        self.assertEqual(self.domain_lines(self.exceptions), [".b.example", ".c.example", "a.example"])
+        self.assertEqual(self.domain_lines(self.ads), [".a.example", "cdn.b.example", "c.example"])
+
+    def test_ads_source_exclusions_are_not_global_and_other_labels_are_unchanged(self):
+        self.setup_ads([".example.com", "api.example.com"])
+        self.cfg["sources"][-1]["exclude"] = ["api.example.com"]
+        self.cfg["sources"].append({"label": "Japan", "path": "ads.list"})
+        self.cfg["exclude"] = {"Japan": ["api.example.com"]}
+        self.build()
+        self.assertEqual(self.domain_lines(self.ads), [".example.com"])
+        self.assertEqual(self.domain_lines(self.out / "Domain_Set/Japan.list"), [".example.com"])
+        self.assertFalse((self.out / "Domain_Set/Japan_Exclude.list").exists())
+        self.assertIn("# count: 0", self.exceptions.read_text())
+
+    def test_ads_empty_exception_set_stays_loadable_and_clears_old_entries(self):
+        self.setup_ads([".example.com", "empty-ads-exclude.invalid"])
+        self.cfg["options"] = {"delete_orphan_outputs": True}
+        self.build()
+        placeholder = self.domain_lines(self.exceptions)
+        self.assertEqual(len(placeholder), 1)
+        self.assertTrue(placeholder[0].endswith(".invalid"))
+        self.assertNotIn(placeholder[0], self.domain_lines(self.ads))
+        self.assertIn("广告例外 0", self.exception_badge.read_text())
+        before = self.exceptions.read_bytes()
+        self.cfg["exclude"] = {"Ads": ["unrelated.example"]}
+        self.build()
+        self.assertEqual(self.exceptions.read_bytes(), before)
+        self.cfg["exclude"]["Ads"] = ["api.example.com"]
+        self.build()
+        self.assertEqual(self.domain_lines(self.exceptions), ["api.example.com"])
+        self.cfg["exclude"]["Ads"] = []
+        self.build()
+        self.assertEqual(self.domain_lines(self.exceptions), placeholder)
+        self.assertIn("# count: 0", self.exceptions.read_text())
+        self.assertIn("广告例外 0", self.exception_badge.read_text())
+        self.cfg["sources"].pop()
+        self.cfg.pop("exclude")
+        self.build()
+        self.assertFalse(self.exceptions.exists())
+        self.assertFalse(self.exception_badge.exists())
+
+    def test_ads_failures_preserve_both_lists(self):
+        self.setup_ads([".example.com", "ads.test"])
+        self.cfg["exclude"] = {"Ads": ["api.example.com"]}
+        self.build()
+        before = {p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()}
+        self.cfg["exclude"]["Ads"] = [".example.com", "ads.test"]
+        with self.assertRaisesRegex(ValueError, "empty subscription"):
+            self.build()
+        self.cfg["exclude"]["Ads"] = []
+        (self.root / "ads.list").write_text("ads.test")
+        with self.assertRaisesRegex(ValueError, "2 -> 1"):
+            self.build()
+        self.cfg["sources"].append({"label": "Ads_Exclude", "path": "ads.list"})
+        with self.assertRaisesRegex(ValueError, "Ads_Exclude"):
+            self.build()
+        self.assertEqual(before, {p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()})
+
     def test_domain_dedup_respects_labels_and_input_order(self):
         entries = ["x.foo.example", "notfoo.example", "foo.example", ".bar.foo.example",
                    "api.bar.foo.example", ".foo.example", ".foo.example", "a.example", "b.a.example"]
