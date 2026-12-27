@@ -165,9 +165,7 @@ sources:
     url: "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Surge.list"
     format: auto
     trim_inline_comments: true
-
   - label: "Ads"
-    # 原地址 https://ruleset.skk.moe/List/domainset/reject.conf 在 GitHub Actions 返回 403，使用 Sukka 官方镜像。
     url: "https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/domainset/reject.conf"
     format: auto
     trim_inline_comments: true
