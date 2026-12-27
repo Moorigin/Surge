@@ -1,4 +1,10 @@
 {
+  "Ads": {
+    "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Surge.list": {
+      "count": 996,
+      "format": "domain-set"
+    }
+  },
   "Hong_Kong": {
     "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Supercell/Supercell.list": {
       "count": 24,
