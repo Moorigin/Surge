@@ -1,11 +1,6 @@
 # label: Ads_Exclude
-# count: 7
+# count: 0
 # build: merge_rules.py
-# generated: 2026-12-27T12:29:37.338022Z
-.baidustatic.com
-.fengkongcloud.com
-.mobileservice.cn
-.pangolin-sdk-toutiao-b.com
-.pglstatp-toutiao.com
-.qwapi.com
-.volceapplog.com
+# generated: 2026-12-27T12:49:59.454156Z
+# No active exceptions. Reserved .invalid placeholder only.
+empty-ads-exclude.invalid

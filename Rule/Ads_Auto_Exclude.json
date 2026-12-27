@@ -1,0 +1,159 @@
+{
+  "count": 22,
+  "rules": [
+    {
+      "domain": ".2144.cn",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,2144.cn"
+    },
+    {
+      "domain": ".baidustatic.com",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,baidustatic.com"
+    },
+    {
+      "domain": ".fengkongcloud.com",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,fengkongcloud.com"
+    },
+    {
+      "domain": ".fxltsbl.com",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,fxltsbl.com"
+    },
+    {
+      "domain": ".id6.me",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,id6.me"
+    },
+    {
+      "domain": ".jiguang.cn",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,jiguang.cn"
+    },
+    {
+      "domain": ".jpush.cn",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,jpush.cn"
+    },
+    {
+      "domain": ".juejin.cn",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,juejin.cn"
+    },
+    {
+      "domain": ".juejin.im",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,juejin.im"
+    },
+    {
+      "domain": ".ksmobile.com",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,ksmobile.com"
+    },
+    {
+      "domain": ".ludashi.com",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,ludashi.com"
+    },
+    {
+      "domain": ".meitustat.com",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,meitustat.com"
+    },
+    {
+      "domain": ".mobileservice.cn",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,mobileservice.cn"
+    },
+    {
+      "domain": ".mucfc.com",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,mucfc.com"
+    },
+    {
+      "domain": ".openinstall.io",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,openinstall.io"
+    },
+    {
+      "domain": ".pangolin-sdk-toutiao-b.com",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,pangolin-sdk-toutiao-b.com"
+    },
+    {
+      "domain": ".pglstatp-toutiao.com",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,pglstatp-toutiao.com"
+    },
+    {
+      "domain": ".qwapi.com",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,qwapi.com"
+    },
+    {
+      "domain": ".szbdyd.com",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,szbdyd.com"
+    },
+    {
+      "domain": ".volceapplog.com",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,volceapplog.com"
+    },
+    {
+      "domain": ".xycdn.com",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,xycdn.com"
+    },
+    {
+      "domain": ".yunxinfw.com",
+      "regions": [
+        "Mainland_China"
+      ],
+      "matched_rule": "DOMAIN-SUFFIX,yunxinfw.com"
+    }
+  ]
+}
