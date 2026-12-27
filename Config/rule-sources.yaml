@@ -306,6 +306,7 @@ custom_rules:
     - "DOMAIN-SUFFIX,ttlivecdn.com"
     - "DOMAIN-SUFFIX,ttwstatic.com"
     - "DOMAIN-WILDCARD,*tiktok*.akamaized.net"
+  Ads: []
 
 # 地区级 exclude 同时适用于来源规则和自定义规则，来源内的 exclude 只影响该来源。
 # 默认精确匹配完整规则。exclude_subnets 指定地区的无参数 CIDR 按网段排除。
@@ -517,6 +518,7 @@ exclude:
   United_States:
     - "DOMAIN-SUFFIX,snssdk.com"
     - "DOMAIN-KEYWORD,tiktok"
+  Ads: []
 
 options:
   exclude_subnets: [Mainland_China, Hong_Kong, Japan, United_States]  # 仅这些地区按地址范围扣除无参数的 CIDR 排除项
