@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="77" height="20" role="img" aria-label="广告 928">
-  <title>广告 928</title>
-  <rect width="77" height="20" rx="4" fill="#374151"/>
-  <rect x="40" width="37" height="20" rx="4" fill="#be3455"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="105" height="20" role="img" aria-label="广告 152,940">
+  <title>广告 152,940</title>
+  <rect width="105" height="20" rx="4" fill="#374151"/>
+  <rect x="40" width="65" height="20" rx="4" fill="#be3455"/>
   <rect x="40" width="4" height="20" fill="#be3455"/>
   <g fill="white" text-anchor="middle" font-family="Verdana,Arial,sans-serif" font-size="11">
     <text x="20.0" y="14">广告</text>
-    <text x="58.5" y="14">928</text>
+    <text x="72.5" y="14">152,940</text>
   </g>
 </svg>

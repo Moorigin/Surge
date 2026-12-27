@@ -1,5 +1,9 @@
 {
   "Ads": {
+    "https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/domainset/reject.conf": {
+      "count": 152661,
+      "format": "domain-set"
+    },
     "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Surge.list": {
       "count": 996,
       "format": "domain-set"
