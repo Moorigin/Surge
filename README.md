@@ -53,6 +53,27 @@ DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set
 
 按 [Surge 域名集格式](https://manual.nssurge.com/rules/domain.html)，`example.com` 只匹配该域名，`.example.com` 匹配域名本身和所有子域名。同一订阅内忽略大小写、去掉末尾的点并去重。例如 `.example.com` 覆盖 `example.com`、`a.example.com` 和 `.a.example.com`，保留 `notexample.com`。两个订阅独立去重，跨地区也互不影响。
 
+#### Ads 自定义规则和排除规则
+
+在 [Config/rule-sources.yaml](Config/rule-sources.yaml) 中找到 `custom_rules` 和 `exclude` 下的 `Ads: []`，按需替换对应的空列表。保留其他标签，不要重复添加顶层键。下例使用示例域名，请换成实际域名。
+
+```yaml
+custom_rules:
+  Ads:
+    - "banner.example.com"
+    - ".tracker.example.com"
+
+exclude:
+  Ads:
+    - "metrics.example.org"
+    - ".promo.example.org"
+```
+
+- **添加拦截**时，`banner.example.com` 只匹配该域名，`.tracker.example.com` 匹配 `tracker.example.com` 及其所有子域名。要加入 [Ads.list](Rule/Domain_Set/Ads.list)，直接写域名。带 `DOMAIN,` 或 `DOMAIN-SUFFIX,` 的规则会进入独立的 RULE-SET。
+- **排除条目**时，按原条目写法保留或省略前导点。上例从所有 Ads 来源和自定义规则中移除精确条目 `metrics.example.org` 和后缀条目 `.promo.example.org`。排除先于去重执行，其他标签不受影响。
+
+排除条目不会创建放行规则。例如，若列表中仍有 `.example.org`，它仍会拦截 `metrics.example.org`。如需单独放行该域名，可在 Surge 的 `[Rule]` 中将 `DOMAIN,metrics.example.org,DIRECT` 放在 Ads 订阅之前。
+
 ## 在 rule-sources.yaml 中维护规则
 
 编辑 [Config/rule-sources.yaml](Config/rule-sources.yaml)。[Rule/](Rule/) 下的文件由 GitHub Actions 生成，手动改动可能在下次合并时被覆盖。
@@ -155,6 +176,8 @@ sources:
 
 ### 2. 添加自定义规则 `custom_rules`
 
+广告域名的写法见 [Ads 自定义规则和排除规则](#ads-自定义规则和排除规则)。
+
 找到已有地区，在列表末尾追加规则。每行写一条完整规则，用引号包住，不写策略名。下面三条示例都会进入 `Rule/United_States.list`。
 
 ```yaml
@@ -177,6 +200,8 @@ custom_rules:
 - 脚本还检查域名标签、端口范围、引号配对和匹配参数。它不验证某个 ASN 是否已分配，也不执行 Surge 的正则表达式引擎。错误日志会指出来源和行号，或 YAML 中的配置位置。
 
 ### 3. 排除规则 `exclude`
+
+排除广告域名时请留意前导点，详见 [Ads 自定义规则和排除规则](#ads-自定义规则和排除规则)。
 
 **地区级排除**适用于该地区的所有来源和自定义规则。在顶层 `exclude` 下填写地区名。以下示例会从美国列表中排除两条规则，即使它们也出现在 `custom_rules` 中。
 
