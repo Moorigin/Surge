@@ -52,7 +52,12 @@ AND,((DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Doma
 
 这条 [Surge 逻辑规则](https://manual.nssurge.com/rules/logical.html) 仅在域名命中 Ads 且未命中例外时执行 `REJECT`。命中例外时继续匹配后续规则，不强制直连。首次设置或修改例外后，请在 Surge 中刷新这两个域名集。
 
-Ads 来源为 [AWAvenue Ads Rule](https://github.com/TG-Twilight/AWAvenue-Ads-Rule) 的 [Surge 域名集](https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Surge.list)，合并时去重、排序，沿用[上游 GPLv3 许可](https://github.com/TG-Twilight/AWAvenue-Ads-Rule/blob/main/LICENSE)。其他标签的域名集按 `Rule/Domain_Set/<label>.list` 单独订阅，不需要广告例外规则。
+Ads 合并以下两个来源，统一去重、排序，并按来源分别检查规则数量降幅。
+
+- [AWAvenue Ads Rule](https://github.com/TG-Twilight/AWAvenue-Ads-Rule) 的 [Surge 域名集](https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Surge.list)（[GPLv3](https://github.com/TG-Twilight/AWAvenue-Ads-Rule/blob/main/LICENSE)）
+- [Sukka's Ruleset](https://ruleset.skk.moe/) 的 [Reject Base 域名集](https://ruleset.skk.moe/List/domainset/reject.conf)（上游标注 AGPL 3.0），涵盖广告、跟踪和挖矿域名。
+
+其他标签的域名集按 `Rule/Domain_Set/<label>.list` 单独订阅，不需要广告例外规则。
 
 按 [Surge 域名集格式](https://manual.nssurge.com/rules/domain.html)，`example.com` 只匹配该域名，`.example.com` 匹配域名本身和所有子域名。同一订阅内忽略大小写、去掉末尾的点并去重。例如 `.example.com` 覆盖 `example.com`、`a.example.com` 和 `.a.example.com`，保留 `notexample.com`。两个订阅独立去重，跨地区也互不影响。
 

@@ -1108,6 +1108,16 @@ class MergeTests(unittest.TestCase):
             self.build()
         self.assertEqual(before, {p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()})
 
+    def test_single_label_suffix_in_ads_feed(self):
+        self.setup_ads([".DATA", "api.data", "example.data", "data.example"])
+        self.cfg["exclude"] = {"Ads": ["api.data"]}
+        self.build()
+        self.assertEqual(self.domain_lines(self.ads), [".data", "data.example"])
+        self.assertEqual(self.domain_lines(self.exceptions), ["api.data"])
+        for invalid in ("data", "error", "..data", ".123", ".bad-", "192.0.2.1"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                merger.source_rules(invalid, {"format": "auto"}, True)
+
     def test_domain_dedup_respects_labels_and_input_order(self):
         entries = ["x.foo.example", "notfoo.example", "foo.example", ".bar.foo.example",
                    "api.bar.foo.example", ".foo.example", ".foo.example", "a.example", "b.a.example"]

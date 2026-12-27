@@ -166,6 +166,11 @@ sources:
     format: auto
     trim_inline_comments: true
 
+  - label: "Ads"
+    url: "https://ruleset.skk.moe/List/domainset/reject.conf"
+    format: auto
+    trim_inline_comments: true
+
 # custom_rules 和 exclude 按输出写法区分。完整规则对应 Rule/<地区>.list。
 # 裸域名和前导点域名对应 Rule/Domain_Set/<地区>.list，例如 "www.example.com" 或 ".example.org"。
 # 每项写一条完整规则，不带策略名。某地区没有自定义规则时可写成 Japan: []。

@@ -34,7 +34,8 @@ RULE_TYPES = {
     "PROTOCOL", "DEST-PORT", "SRC-PORT", "IN-PORT", "SRC-IP", "DEVICE-NAME",
     "MAC-ADDRESS", "HOSTNAME-TYPE", "SUBNET", "CELLULAR-RADIO", "CELLULAR-CARRIER",
 }
-DOMAIN_NAME = re.compile(r"\.?[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.[a-z][a-z0-9-]*", re.I)
+# A leading dot can introduce a single-label suffix (.data). A bare word is still invalid.
+DOMAIN_NAME = re.compile(r"(?:\.?[a-z0-9_-]+(?:\.[a-z0-9_-]+)*)?\.[a-z][a-z0-9-]*", re.I)
 IP_TYPES = {"IP-CIDR", "IP-CIDR6", "GEOIP", "IP-ASN"}
 FLAG_TYPES = {
     "no-resolve": IP_TYPES | {"RULE-SET"},
