@@ -9,10 +9,10 @@
 [![香港规则数](Rule/badges/Hong_Kong.svg)](Rule/rule-statistics.json)
 [![日本规则数](Rule/badges/Japan.svg)](Rule/rule-statistics.json)
 [![美国规则数](Rule/badges/United_States.svg)](Rule/rule-statistics.json)
-[![HTTPDNS 规则数](Rule/badges/HTTPDNS.svg)](Rule/rule-statistics.json)
 [![广告规则数](Rule/badges/Ads.svg)](Rule/rule-statistics.json)
 [![广告例外数](Rule/badges/Ads_Exclude.svg)](Rule/rule-statistics.json)
 [![广告自动排除数](Rule/badges/Ads_Auto_Exclude.svg)](Rule/Ads_Auto_Exclude.json)
+[![HTTPDNS 规则数](Rule/badges/HTTPDNS.svg)](Rule/rule-statistics.json)
 
 本仓库按标签合并上游规则和自定义规则，生成可供 Surge 订阅的 `.list` 文件。各地区、Ads 和 HTTPDNS 均可独立订阅，使用哪个策略由你的 Surge 配置决定。
 
@@ -27,7 +27,7 @@
 | 日本 | DLsite、DMM、Melonbooks | [Japan.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Japan.list) |
 | 美国 | Anthropic、Google AI Studio、OpenAI | [United_States.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/United_States.list) |
 
-复制所需的 `RULE-SET` 行到 Surge 配置的 `[Rule]` 段，放在 `FINAL` 之前。如需拦截 HTTPDNS，请将其 `REJECT` 规则放在地区分流规则之前。将 `🇭🇰HKG`、`🇯🇵JPN`、`🇺🇸LAX` 换成你已有的策略组名。示例中中国大陆使用直连。
+复制所需的 `RULE-SET` 行到 Surge 配置的 `[Rule]` 段，放在 `FINAL` 之前。如需拦截 Ads 或 HTTPDNS，请将其 `REJECT` 规则放在地区分流规则之前。将 `🇭🇰HKG`、`🇯🇵JPN`、`🇺🇸LAX` 换成你已有的策略组名。示例中中国大陆使用直连。
 
 ```ini
 [Rule]
