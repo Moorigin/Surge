@@ -25,6 +25,7 @@ BADGE_REGIONS = {
     "Hong_Kong": ("香港", "#be3455"),
     "Japan": ("日本", "#7953b4"),
     "United_States": ("美国", "#2563ac"),
+    "HTTPDNS": ("HTTPDNS", "#0e7490"),
     "Ads": ("广告", "#be3455"),
     "Ads_Exclude": ("广告例外", "#08796b"),
 }

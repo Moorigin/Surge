@@ -39,6 +39,7 @@ class MergeTests(unittest.TestCase):
 
     def test_badges_count_rules_and_use_latest_beijing_time(self):
         for label, stamp in [("Japan", "2026-02-01T17:30:00Z"),
+                             ("HTTPDNS", "2026-02-01T10:00:00Z"),
                              ("Hong_Kong", "2026-02-01T08:00:00Z")]:
             (self.out / f"{label}.list").write_text(
                 f"# generated: {stamp}\n# count: 999\n\nDOMAIN,one.example\nDOMAIN,two.example\n")
@@ -50,6 +51,7 @@ class MergeTests(unittest.TestCase):
 
         self.assertEqual(title("Japan"), "日本 2")
         self.assertEqual(title("Hong_Kong"), "香港 2")
+        self.assertEqual(title("HTTPDNS"), "HTTPDNS 2")
         self.assertEqual(title("updated"), "最后更新 2026-02-02 01:30 UTC+8")
         before = {p: p.read_bytes() for p in badges.iterdir()}
         merger.update_badges(self.out)

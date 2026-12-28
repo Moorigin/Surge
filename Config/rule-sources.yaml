@@ -170,6 +170,13 @@ sources:
     format: auto
     trim_inline_comments: true
 
+  # - HTTPDNS
+  - label: "HTTPDNS"
+    url: "https://raw.githubusercontent.com/VirgilClyne/GetSomeFries/main/ruleset/HTTPDNS.Block.list"
+    format: auto
+    no_resolve: true
+    trim_inline_comments: true
+
 # custom_rules 和 exclude 按输出写法区分。完整规则对应 Rule/<地区>.list。
 # 裸域名和前导点域名对应 Rule/Domain_Set/<地区>.list，例如 "www.example.com" 或 ".example.org"。
 # 每项写一条完整规则，不带策略名。某地区没有自定义规则时可写成 Japan: []。
@@ -311,6 +318,7 @@ custom_rules:
     - "DOMAIN-SUFFIX,ttwstatic.com"
     - "DOMAIN-WILDCARD,*tiktok*.akamaized.net"
   Ads: []
+  HTTPDNS: []
 
 # 地区级 exclude 同时适用于来源规则和自定义规则，来源内的 exclude 只影响该来源。
 # 默认精确匹配完整规则。exclude_subnets 指定地区的无参数 CIDR 按网段排除。
@@ -525,6 +533,7 @@ exclude:
   # Ads 例外仅写域名。api.example.com 只排除自身，.api.example.com 同时排除子域名。
   # 仍被拦截的例外自动写入 Ads_Exclude.list。请使用 README 中的 AND / NOT 组合规则。
   Ads: []
+  HTTPDNS: []
 
 options:
   # 移除范围相同的 Ads 条目。若 Ads 上级后缀仍覆盖地区子域名，将子域名写入 Ads_Exclude.list。

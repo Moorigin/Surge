@@ -9,6 +9,7 @@
 [![香港规则数](Rule/badges/Hong_Kong.svg)](Rule/Hong_Kong.list)
 [![日本规则数](Rule/badges/Japan.svg)](Rule/Japan.list)
 [![美国规则数](Rule/badges/United_States.svg)](Rule/United_States.list)
+[![HTTPDNS 规则数](Rule/badges/HTTPDNS.svg)](Rule/HTTPDNS.list)
 
 **DOMAIN-SET**
 
@@ -20,21 +21,23 @@
 [![广告例外数](Rule/badges/Domain_Set_Ads_Exclude.svg)](Rule/Domain_Set/Ads_Exclude.list)
 [![广告自动排除数](Rule/badges/Ads_Auto_Exclude.svg)](Rule/Ads_Auto_Exclude.json)
 
-本仓库将上游规则和自定义规则按地区合并，生成可供 Surge 订阅的 `.list` 文件。每个地区可以单独订阅，使用哪个策略由你的 Surge 配置决定。
+本仓库按标签合并上游规则和自定义规则，生成可供 Surge 订阅的 `.list` 文件。各地区、HTTPDNS 和 Ads 均可独立订阅，使用哪个策略由你的 Surge 配置决定。
 
 ## 订阅链接
 
-| 地区 | 规则示例 | 订阅地址 |
+| 标签 | 规则示例 | 订阅地址 |
 | --- | --- | --- |
+| HTTPDNS | 常见 HTTPDNS 服务器的域名、IPv4 和 IPv6 网段 | [HTTPDNS.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/HTTPDNS.list) |
 | 中国大陆 | 国内服务、国内CDN、chnroutes2国内IP段 | [Mainland_China.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_China.list) |
 | 香港 | Supercell、Charles Schwab、Longbridge | [Hong_Kong.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Hong_Kong.list) |
 | 日本 | DLsite、DMM、Melonbooks | [Japan.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Japan.list) |
 | 美国 | Anthropic、Google AI Studio、OpenAI | [United_States.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/United_States.list) |
 
-复制所需的 `RULE-SET` 行到 Surge 配置的 `[Rule]` 段，放在 `FINAL` 之前。将 `🇭🇰HKG`、`🇯🇵JPN`、`🇺🇸LAX` 换成你已有的策略组名。示例中中国大陆使用直连。
+复制所需的 `RULE-SET` 行到 Surge 配置的 `[Rule]` 段，放在 `FINAL` 之前。如需拦截 HTTPDNS，请将其 `REJECT` 规则放在地区分流规则之前。将 `🇭🇰HKG`、`🇯🇵JPN`、`🇺🇸LAX` 换成你已有的策略组名。示例中中国大陆使用直连。
 
 ```ini
 [Rule]
+RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/HTTPDNS.list,REJECT
 RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Hong_Kong.list,🇭🇰HKG,extended-matching
 RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Japan.list,🇯🇵JPN,extended-matching
 RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/United_States.list,🇺🇸LAX,extended-matching
@@ -42,6 +45,30 @@ RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_Chi
 ```
 
 各地区单独生成，不跨地区去重。按 [Surge 的匹配顺序](https://manual.nssurge.com/rules/overview.html)，先命中的规则决定策略。需要例外时，可在订阅前添加更具体的规则。
+
+### HTTPDNS 自定义规则和排除规则
+
+HTTPDNS 使用 [VirgilClyne/GetSomeFries 的 HTTPDNS.Block.list](https://raw.githubusercontent.com/VirgilClyne/GetSomeFries/main/ruleset/HTTPDNS.Block.list)。上游同时包含域名和 IP 规则，`format: auto` 将它们合并到 [Rule/HTTPDNS.list](Rule/HTTPDNS.list)。
+
+在 [Config/rule-sources.yaml](Config/rule-sources.yaml) 的 `custom_rules` 和 `exclude` 下分别找到 `HTTPDNS: []`，按需替换对应的空列表。以下示例未启用。
+
+```yaml
+custom_rules:
+  HTTPDNS:
+    - "DOMAIN,dns.example.com"
+    - "DOMAIN-SUFFIX,resolver.example.org"
+    - "IP-CIDR,192.0.2.10/32,no-resolve"
+    - "IP-CIDR6,2001:db8::10/128,no-resolve"
+
+exclude:
+  HTTPDNS:
+    - "DOMAIN,httpdns.alicdn.com"
+    - "IP-CIDR,203.107.1.0/24,no-resolve"
+```
+
+- **添加拦截**时，在 `custom_rules.HTTPDNS` 中写完整规则，省略策略名。裸域名会进入独立的 DOMAIN-SET。当前来源的 `no_resolve: true` 只处理上游 IP 规则，自定义 IP 规则需要自行写入 `no-resolve`。
+- **移除规则**时，在 `exclude.HTTPDNS` 中复制订阅中的完整条目，包括 IP 规则的 `no-resolve`。排除同时作用于 HTTPDNS 上游和自定义规则。当前 HTTPDNS 未启用网段拆分，排除单个 IP 无法从更大的网段中扣除该地址。
+- 排除仅影响 HTTPDNS 列表。域名仍可能命中其他后缀规则或 Ads 订阅。如需撤销配置，将相应列表恢复为 `HTTPDNS: []`。
 
 ### DOMAIN-SET 订阅
 
@@ -178,7 +205,7 @@ sources:
 
 #### 按来源设置 `no_resolve`
 
-在来源条目下，将 `no_resolve` 与 `url` 或 `path` 对齐。当前中国大陆所有来源都设为 `false`，香港、日本、美国所有来源都设为 `true`。下例展示已有的中国大陆来源。
+在来源条目下，将 `no_resolve` 与 `url` 或 `path` 对齐。当前中国大陆所有来源都设为 `false`，香港、日本、美国和 HTTPDNS 来源都设为 `true`。下例展示已有的中国大陆来源。
 
 ```yaml
 sources:
@@ -224,7 +251,7 @@ sources:
 
 ### 2. 添加自定义规则 `custom_rules`
 
-广告域名的写法见 [Ads 自定义规则和排除规则](#ads-自定义规则和排除规则)。
+专用订阅的写法见 [HTTPDNS 自定义规则和排除规则](#httpdns-自定义规则和排除规则) 和 [Ads 自定义规则和排除规则](#ads-自定义规则和排除规则)。
 
 找到已有地区，在列表末尾追加规则。每行写一条完整规则，用引号包住，不写策略名。下面三条示例都会进入 `Rule/United_States.list`。
 
@@ -249,7 +276,7 @@ custom_rules:
 
 ### 3. 排除规则 `exclude`
 
-排除广告域名时请留意前导点，详见 [Ads 自定义规则和排除规则](#ads-自定义规则和排除规则)。
+排除 HTTPDNS 条目时请保留匹配参数，详见 [HTTPDNS 自定义规则和排除规则](#httpdns-自定义规则和排除规则)。排除广告域名时请留意前导点，详见 [Ads 自定义规则和排除规则](#ads-自定义规则和排除规则)。
 
 **地区级排除**适用于该地区的所有来源和自定义规则。在顶层 `exclude` 下填写地区名。以下示例会从美国列表中排除两条规则，即使它们也出现在 `custom_rules` 中。
 
@@ -329,7 +356,7 @@ IPv4 和 IPv6 网段分别检查。例如，同一地区已有 `IP-CIDR,192.0.2.
 
 ## GitHub Actions 自动更新
 
-顶部的状态徽章显示 `main` 分支的工作流状态。订阅徽章统计各文件的实际规则数。“广告例外”统计手动和自动例外合并去重后的总数，“广告自动排除”统计本次因范围完全相同而移除的条目数。最后更新时间取各地区和广告订阅中最近一次规则变更的北京时间，检查后内容未变时保留原时间。
+顶部的状态徽章显示 `main` 分支的工作流状态。订阅徽章统计各文件的实际规则数。“广告例外”统计手动和自动例外合并去重后的总数，“广告自动排除”统计本次因范围完全相同而移除的条目数。最后更新时间取各地区、HTTPDNS 和广告订阅中最近一次规则变更的北京时间，检查后内容未变时保留原时间。
 
 [Merge Surge Rules](https://github.com/Moorigin/Surge/actions/workflows/merge-surge-rules.yml) 支持三种触发方式。
 
