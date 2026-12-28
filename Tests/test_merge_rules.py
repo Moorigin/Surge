@@ -37,7 +37,76 @@ class MergeTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             merger.main(self.root)
 
+    def statistics(self):
+        return json.loads((self.out / "rule-statistics.json").read_text())
+
+    def snapshot(self):
+        return {p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()}
+
+    def test_badge_pairs_only_equal_domains_and_preserves_subscriptions(self):
+        rules = ["DOMAIN,API.Example.Com.", "DOMAIN-SUFFIX,CDN.example.org.",
+                 "DOMAIN,flags.test,extended-matching", "DOMAIN-SUFFIX,parent.test",
+                 "DOMAIN,exact.test", "DOMAIN-SUFFIX,suffix.test", "DOMAIN-KEYWORD,other",
+                 "DOMAIN-WILDCARD,*.wild.test", "IP-CIDR,192.0.2.0/24"]
+        domains = ["api.example.com", ".cdn.example.org", "flags.test", "child.parent.test",
+                   ".exact.test", "suffix.test", "other.test", "a.wild.test"]
+        self.source.write_text("\n".join(rules))
+        (self.root / "hosts").write_text("\n".join(domains))
+        self.cfg["sources"] = [{"label": "Japan", "path": "input.list"},
+                               {"label": "Japan", "path": "hosts"},
+                               {"label": "Hong_Kong", "path": "hosts"}]
+        legacy = self.out / "badges/Domain_Set_Japan.svg"
+        legacy.write_text("old")
+        self.build()
+        self.assertFalse(legacy.exists())
+        self.assertEqual(self.domain_lines(self.out / "Japan.list"), rules)
+        self.assertEqual(self.domain_lines(self.out / "Domain_Set/Japan.list"), domains)
+        self.assertEqual(self.statistics()["Japan"],
+                         {"rule_set": 9, "domain_set": 8, "duplicates": 2, "total": 15})
+        self.assertEqual(self.statistics()["Hong_Kong"],
+                         {"rule_set": 0, "domain_set": 8, "duplicates": 0, "total": 8})
+        self.assertIn("日本 15", (self.out / "badges/Japan.svg").read_text())
+        before = self.snapshot()
+        self.build()
+        self.assertEqual(before, self.snapshot())
+
+    def test_statistics_pair_rows_one_to_one_when_deduplication_is_disabled(self):
+        self.cfg["options"] = {"deduplicate": False}
+        self.source.write_text("DOMAIN,a.test\nDOMAIN,a.test\nDOMAIN,b.test\nDOMAIN,c.test\nDOMAIN,c.test")
+        self.cfg["custom_rules"] = {"A": ["a.test", "b.test", "b.test", "c.test", "c.test"]}
+        self.build()
+        self.assertEqual(self.statistics()["A"],
+                         {"rule_set": 5, "domain_set": 5, "duplicates": 4, "total": 6})
+        self.assertEqual(len(self.domain_lines(self.a)), 5)
+        self.assertEqual(len(self.domain_lines(self.domains)), 5)
+
+    def test_statistics_follow_both_formats_and_actual_publication_dates(self):
+        self.a.write_text("# generated: 2026-01-01T01:00:00Z\nDOMAIN,one.test\n")
+        self.domains.parent.mkdir(exist_ok=True)
+        self.domains.write_text("# generated: 2026-02-01T02:00:00Z\nONE.TEST.\n")
+        merger.update_badges(self.out)
+        self.assertEqual(self.statistics()["A"]["duplicates"], 1)
+        self.assertIn("2026-02-01 10:00 UTC+8", (self.out / "badges/updated.svg").read_text())
+        self.domains.unlink()
+        merger.update_badges(self.out)
+        self.assertEqual(self.statistics()["A"],
+                         {"rule_set": 1, "domain_set": 0, "duplicates": 0, "total": 1})
+        self.assertIn("2026-01-01 09:00 UTC+8", (self.out / "badges/updated.svg").read_text())
+
+    def test_statistics_remove_only_retired_label_badges(self):
+        badges = self.out / "badges"
+        self.assertTrue((badges / "A.svg").exists())
+        (badges / "Ads_Auto_Exclude.svg").write_text("independent")
+        self.cfg["sources"][0]["label"] = "HTTPDNS"
+        self.cfg["options"] = {"delete_orphan_outputs": True}
+        self.build()
+        self.assertNotIn("A", self.statistics())
+        self.assertFalse((badges / "A.svg").exists())
+        self.assertEqual((badges / "Ads_Auto_Exclude.svg").read_text(), "independent")
+        self.assertIn("HTTPDNS 5", (badges / "HTTPDNS.svg").read_text())
+
     def test_badges_count_rules_and_use_latest_beijing_time(self):
+        self.a.unlink()  # Use only the fixed timestamps below.
         for label, stamp in [("Japan", "2026-02-01T17:30:00Z"),
                              ("HTTPDNS", "2026-02-01T10:00:00Z"),
                              ("Hong_Kong", "2026-02-01T08:00:00Z")]:
@@ -658,13 +727,13 @@ class MergeTests(unittest.TestCase):
         self.cfg["sources"].extend([{"label": "B", "path": "input.list"},
                                     {"label": "B", "path": "other.list"}])
         self.build()
-        before = {p: p.read_bytes() for p in self.out.iterdir()}
+        before = self.snapshot()
         self.source.write_text("\n".join(self.rules + ["DOMAIN,new.example"]))
         self.cfg["custom_rules"] = {"B": ["DOMAIN,extra.example"]}
         other.write_text("\n".join(self.rules[:3]))
         with self.assertRaisesRegex(ValueError, r"B \(other.list\): 5 -> 3.*exceeds 20%"):
             self.build()
-        self.assertEqual({p: p.read_bytes() for p in self.out.iterdir()}, before)
+        self.assertEqual(self.snapshot(), before)
 
     def test_custom_deletions_and_exclusions_do_not_affect_source_counts(self):
         self.cfg["custom_rules"] = {"A": [f"DOMAIN,custom{i}.test" for i in range(50)]}
@@ -724,12 +793,12 @@ class MergeTests(unittest.TestCase):
             self.assertEqual(baseline.read_text(), bad)
 
     def test_all_excluded_still_blocks_empty_output_and_preserves_counts(self):
-        before = {p: p.read_bytes() for p in self.out.iterdir()}
+        before = self.snapshot()
         self.cfg["exclude"] = {"A": self.rules}
         self.source.write_text("\n".join(self.rules * 2))
         with self.assertRaisesRegex(ValueError, "empty subscription"):
             self.build()
-        self.assertEqual({p: p.read_bytes() for p in self.out.iterdir()}, before)
+        self.assertEqual(self.snapshot(), before)
 
     def test_invalid_config_and_empty_output_are_rejected(self):
         before = self.a.read_bytes()
@@ -1014,7 +1083,7 @@ class MergeTests(unittest.TestCase):
         self.cfg["sources"].append({"label": "Ads", "path": "ads.list"})
         self.ads = self.out / "Domain_Set/Ads.list"
         self.exceptions = self.out / "Domain_Set/Ads_Exclude.list"
-        self.exception_badge = self.out / "badges/Domain_Set_Ads_Exclude.svg"
+        self.exception_badge = self.out / "badges/Ads_Exclude.svg"
 
     @staticmethod
     def domain_lines(path):
@@ -1172,11 +1241,11 @@ class MergeTests(unittest.TestCase):
         self.setup_ads(["0.example", "new.test"])
         self.cfg["options"] = {"ads_auto_exclude": ["A"]}
         self.build()
-        before = {p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()}
+        before = self.snapshot()
         self.cfg["custom_rules"] = {"A": ["DOMAIN,new.test"]}
         with self.assertRaisesRegex(ValueError, "Ads domain-set: empty subscription"):
             self.build()
-        self.assertEqual(before, {p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()})
+        self.assertEqual(before, self.snapshot())
 
     def test_ads_exception_matching_and_independent_source_counts(self):
         self.setup_ads([".example.com", "api.example.com", ".pay.example.com", ".tracker.net",
@@ -1233,6 +1302,7 @@ class MergeTests(unittest.TestCase):
         self.assertTrue(placeholder[0].endswith(".invalid"))
         self.assertNotIn(placeholder[0], self.domain_lines(self.ads))
         self.assertIn("广告例外 0", self.exception_badge.read_text())
+        self.assertEqual(self.statistics()["Ads_Exclude"]["total"], 0)
         before = self.exceptions.read_bytes()
         self.cfg["exclude"] = {"Ads": ["unrelated.example"]}
         self.build()
@@ -1255,7 +1325,7 @@ class MergeTests(unittest.TestCase):
         self.setup_ads([".example.com", "ads.test"])
         self.cfg["exclude"] = {"Ads": ["api.example.com"]}
         self.build()
-        before = {p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()}
+        before = self.snapshot()
         self.cfg["exclude"]["Ads"] = [".example.com", "ads.test"]
         with self.assertRaisesRegex(ValueError, "empty subscription"):
             self.build()
@@ -1266,7 +1336,7 @@ class MergeTests(unittest.TestCase):
         self.cfg["sources"].append({"label": "Ads_Exclude", "path": "ads.list"})
         with self.assertRaisesRegex(ValueError, "Ads_Exclude"):
             self.build()
-        self.assertEqual(before, {p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()})
+        self.assertEqual(before, self.snapshot())
 
     def test_single_label_suffix_in_ads_feed(self):
         self.setup_ads([".DATA", "api.data", "example.data", "data.example"])
@@ -1345,24 +1415,21 @@ class MergeTests(unittest.TestCase):
         hosts.write_text("\n".join(f"{i}.example" for i in range(5)))
         self.cfg["sources"].append({"label": "Japan", "path": "domains"})
         self.build()
-        self.assertIn("日本 5", (self.out / "badges/Domain_Set_Japan.svg").read_text())
-        self.assertIn("日本 0", (self.out / "badges/Japan.svg").read_text())
+        self.assertFalse((self.out / "badges/Domain_Set_Japan.svg").exists())
+        self.assertIn("日本 5", (self.out / "badges/Japan.svg").read_text())
         self.assertTrue((self.out / "badges/updated.svg").exists())
 
-        def snapshot():
-            return {p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()}
-
-        before = snapshot()
+        before = self.snapshot()
         self.cfg["custom_rules"] = {"A": ["DOMAIN,new.example"]}
         hosts.write_text("1.example\n2.example\n3.example")
         with self.assertRaisesRegex(ValueError, "5 -> 3"):
             self.build()
-        self.assertEqual(before, snapshot())
+        self.assertEqual(before, self.snapshot())
         hosts.write_text("\n".join(f"{i}.example" for i in range(5)))
         self.cfg["exclude"] = {"Japan": hosts.read_text().splitlines()}
         with self.assertRaisesRegex(ValueError, "empty subscription"):
             self.build()
-        self.assertEqual(before, snapshot())
+        self.assertEqual(before, self.snapshot())
 
     def test_custom_domains_create_separate_output_and_use_orphan_option(self):
         self.cfg["custom_rules"] = {"A": ["Example.org", ".example.org", ".example.org"]}

@@ -6,6 +6,7 @@ import re
 import sys
 import time
 import urllib.request
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from fnmatch import fnmatchcase
 from html import escape
@@ -917,34 +918,83 @@ def badge_svg(label, value, color):
 '''
 
 
+def published_entries(path, generated, *, exception_set=False):
+    """Stream rules and collect publication dates without changing the subscriptions."""
+    if not path.is_file():
+        return
+    placeholder = False
+    with path.open(encoding="utf-8") as source:
+        for raw in source:
+            line = raw.strip()
+            if line.startswith("# generated: "):
+                stamp = line.removeprefix("# generated: ").replace("Z", "+00:00")
+                try:
+                    generated.append(datetime.fromisoformat(stamp))
+                except ValueError:
+                    print(f"[WARN] ignoring invalid timestamp in {path.name}", file=sys.stderr)
+            elif exception_set and line == "# count: 0":
+                placeholder = True
+            elif line and not placeholder and not line.startswith("#"):
+                yield line
+
+
+def rule_statistics(directory, label, generated):
+    """Pair equal conditions across formats, never within one subscription."""
+    rules = output_path(directory, label, "rule-set")
+    domains = output_path(directory, label, "domain-set")
+    compare = domains.is_file()
+    unmatched = Counter()
+    rule_count = domain_count = duplicates = 0
+    for line in published_entries(rules, generated):
+        rule_count += 1
+        if compare:
+            key = comparable_domain(line, "rule-set")
+            if key is not None:
+                unmatched[key] += 1
+    for line in published_entries(domains, generated, exception_set=label == ADS_EXCLUDE[0]):
+        domain_count += 1
+        if unmatched:
+            key = line.lower().removesuffix(".")
+            if unmatched[key]:
+                unmatched[key] -= 1
+                duplicates += 1
+    return {"rule_set": rule_count, "domain_set": domain_count, "duplicates": duplicates,
+            "total": rule_count + domain_count - duplicates}
+
+
 def update_badges(directory):
-    """Reflect the published files, even when a scheduled run changes nothing."""
+    """Count published files independently of merging and upstream drop protection."""
     badges = directory / "badges"
     generated = []
-    for region, (label, color) in BADGE_REGIONS.items():
-        formats = ("domain-set",) if region == ADS_EXCLUDE[0] else OUTPUT_FORMATS
-        paths = {fmt: output_path(directory, region, fmt) for fmt in formats}
-        if not any(path.exists() for path in paths.values()) and not (badges / f"{region}.svg").exists():
-            continue
-        for fmt, path in paths.items():
-            prefix = f"{DOMAIN_DIR}_" if fmt == "domain-set" else ""
-            badge = badges / f"{prefix}{region}.svg"
-            lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-            count = sum(1 for line in lines if line.strip() and not line.startswith("#"))
-            if (region, fmt) == ADS_EXCLUDE and "# count: 0" in lines:
-                count = 0  # Ignore the empty-set placeholder.
-            for line in lines:
-                if line.startswith("# generated: "):
-                    stamp = line.removeprefix("# generated: ").replace("Z", "+00:00")
-                    try:
-                        generated.append(datetime.fromisoformat(stamp))
-                    except ValueError:
-                        print(f"[WARN] ignoring invalid timestamp in {path.name}", file=sys.stderr)
-                    break
-            badges.mkdir(exist_ok=True)
-            badge.write_text(badge_svg(label, f"{count:,}", color), encoding="utf-8")
-    if not output_path(directory, *ADS_EXCLUDE).exists():
-        (badges / f"{DOMAIN_DIR}_{ADS_EXCLUDE[0]}.svg").unlink(missing_ok=True)
+    labels = {path.stem for folder in (directory, directory / DOMAIN_DIR)
+              for path in folder.glob("*.list") if path.is_file()}
+    statistics = {key: rule_statistics(directory, key, generated) for key in sorted(labels)}
+    report_path = directory / "rule-statistics.json"
+    managed = set(BADGE_REGIONS)
+    if report_path.exists():
+        # Include previously published custom labels when cleaning up retired badges.
+        try:
+            previous = json.loads(report_path.read_text(encoding="utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            previous = {}
+        if isinstance(previous, dict):
+            managed.update(k for k in previous if re.fullmatch(r"[A-Za-z0-9_-]+", k))
+    badges.mkdir(exist_ok=True)
+    reserved = {"updated", "ads_auto_exclude"}
+    for region in BADGE_REGIONS:
+        # Retire the old format-specific badges, not the subscriptions.
+        (badges / f"{DOMAIN_DIR}_{region}.svg").unlink(missing_ok=True)
+    for region in managed - labels:
+        if region.casefold() not in reserved:
+            (badges / f"{region}.svg").unlink(missing_ok=True)
+    for region, counts in statistics.items():
+        if region.casefold() in reserved:
+            continue  # These filenames already represent separate metrics.
+        label, color = BADGE_REGIONS.get(region, (region, "#475569"))
+        svg = badge_svg(label, f"{counts['total']:,}", color)
+        (badges / f"{region}.svg").write_text(svg, encoding="utf-8")
+    report = json.dumps(statistics, ensure_ascii=False, indent=2) + "\n"
+    report_path.write_text(report, encoding="utf-8")
     if generated:
         latest = max(generated).astimezone(timezone(timedelta(hours=8)))
         svg = badge_svg("最后更新", latest.strftime("%Y-%m-%d %H:%M UTC+8"), "#08796b")

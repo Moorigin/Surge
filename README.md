@@ -3,22 +3,18 @@
 [![Merge Surge Rules 运行状态](https://github.com/Moorigin/Surge/actions/workflows/merge-surge-rules.yml/badge.svg?branch=main)](https://github.com/Moorigin/Surge/actions/workflows/merge-surge-rules.yml)
 [![规则最后更新时间（北京时间）](Rule/badges/updated.svg)](https://github.com/Moorigin/Surge/commits/main/Rule/)
 
-**RULE-SET**
+**规则统计**
 
-[![中国大陆规则数](Rule/badges/Mainland_China.svg)](Rule/Mainland_China.list)
-[![香港规则数](Rule/badges/Hong_Kong.svg)](Rule/Hong_Kong.list)
-[![日本规则数](Rule/badges/Japan.svg)](Rule/Japan.list)
-[![美国规则数](Rule/badges/United_States.svg)](Rule/United_States.list)
-[![HTTPDNS 规则数](Rule/badges/HTTPDNS.svg)](Rule/HTTPDNS.list)
+[![中国大陆规则数](Rule/badges/Mainland_China.svg)](Rule/rule-statistics.json)
+[![香港规则数](Rule/badges/Hong_Kong.svg)](Rule/rule-statistics.json)
+[![日本规则数](Rule/badges/Japan.svg)](Rule/rule-statistics.json)
+[![美国规则数](Rule/badges/United_States.svg)](Rule/rule-statistics.json)
+[![HTTPDNS 规则数](Rule/badges/HTTPDNS.svg)](Rule/rule-statistics.json)
+[![广告规则数](Rule/badges/Ads.svg)](Rule/rule-statistics.json)
 
-**DOMAIN-SET**
+**广告排除统计**
 
-![中国大陆域名数](Rule/badges/Domain_Set_Mainland_China.svg)
-![香港域名数](Rule/badges/Domain_Set_Hong_Kong.svg)
-![日本域名数](Rule/badges/Domain_Set_Japan.svg)
-![美国域名数](Rule/badges/Domain_Set_United_States.svg)
-[![广告域名数](Rule/badges/Domain_Set_Ads.svg)](Rule/Domain_Set/Ads.list)
-[![广告例外数](Rule/badges/Domain_Set_Ads_Exclude.svg)](Rule/Domain_Set/Ads_Exclude.list)
+[![广告例外数](Rule/badges/Ads_Exclude.svg)](Rule/Domain_Set/Ads_Exclude.list)
 [![广告自动排除数](Rule/badges/Ads_Auto_Exclude.svg)](Rule/Ads_Auto_Exclude.json)
 
 本仓库按标签合并上游规则和自定义规则，生成可供 Surge 订阅的 `.list` 文件。各地区、HTTPDNS 和 Ads 均可独立订阅，使用哪个策略由你的 Surge 配置决定。
@@ -356,9 +352,31 @@ IPv4 和 IPv6 网段分别检查。例如，同一地区已有 `IP-CIDR,192.0.2.
 
 下载失败、来源没有有效规则或地区最终订阅为空时，仍会停止发布。任何来源触发保护时，所有地区的订阅、徽章和计数都保留上一版。先在日志中核对来源及前后条数，检查上游内容是否完整。若上游已恢复，重新运行工作流即可。
 
+## 规则数量统计
+
+顶部每个标签显示一个规则数徽章。点击徽章可查看 [统计明细](Rule/rule-statistics.json)，订阅地址见[订阅链接](#订阅链接)。Action 在发布后按标签读取两种订阅文件，忽略注释和空行，按下式计算。
+
+```text
+total = rule_set + domain_set - duplicates
+```
+
+`rule_set` 和 `domain_set` 分别是两个文件的实际规则数，缺少的文件计为 0。`duplicates` 是同一标签下两种格式中完全等价的规则对数。每行最多配对一次，忽略域名大小写和末尾的点，保留前导点代表的后缀语义。
+
+| RULE-SET 条目 | DOMAIN-SET 条目 | 合计 | 原因 |
+| --- | --- | ---: | --- |
+| `DOMAIN,API.Example.com.` | `api.example.com` | 1 | 精确域名相同 |
+| `DOMAIN-SUFFIX,example.com` | `.example.com` | 1 | 后缀相同 |
+| `DOMAIN,example.com` | `.example.com` | 2 | 精确域名和后缀范围不同 |
+| `DOMAIN-SUFFIX,example.com` | `api.example.com` | 2 | 上级后缀仅覆盖子域名 |
+| `DOMAIN,example.com,extended-matching` | `example.com` | 2 | 匹配参数不同 |
+
+只有无附加参数的 `DOMAIN` 和 `DOMAIN-SUFFIX` 参与跨格式配对。关键词、通配符、IP 等规则各自计数。不同标签独立统计。即使关闭 `deduplicate`，统计仍只扣除跨格式配对的条目，同一文件中的重复行按实际行数计算。
+
+**跨格式去重仅影响统计**。两个文件都保留各自的规则，文件内去重、Ads 自动排除和上游数量降幅保护沿用现有逻辑。广告例外和广告自动排除分别显示，不计入广告规则总数。空例外文件中的占位域名计为 0。
+
 ## GitHub Actions 自动更新
 
-顶部的状态徽章显示 `main` 分支的工作流状态。订阅徽章统计各文件的实际规则数。“广告例外”统计手动和自动例外合并去重后的总数，“广告自动排除”统计本次因范围完全相同而移除的条目数。最后更新时间取各地区、HTTPDNS 和广告订阅中最近一次规则变更的北京时间，检查后内容未变时保留原时间。
+顶部的状态徽章显示 `main` 分支的工作流状态。“广告例外”统计手动和自动例外合并去重后的总数，“广告自动排除”统计本次因范围完全相同而移除的条目数。最后更新时间取各订阅文件中最近一次规则变更的北京时间。仅刷新统计或徽章时，订阅更新时间保持不变。
 
 [Merge Surge Rules](https://github.com/Moorigin/Surge/actions/workflows/merge-surge-rules.yml) 支持三种触发方式。
 
@@ -371,7 +389,7 @@ IPv4 和 IPv6 网段分别检查。例如，同一地区已有 `IP-CIDR,192.0.2.
 如果只更新了 `path` 指向的本地规则文件，可以手动运行工作流立即合并，或等待下次定时任务。
 
 1. 工作流使用 Python 3.11 和 PyYAML，先运行**单元测试**，再读取各来源。遇到网络错误时，首次请求失败后最多重试 3 次。
-2. 脚本逐个检查上游来源的有效规则数量。校验通过后，先合并各地区规则，再移除 Ads 完全重叠项，完成去重和排序后生成子域名例外，同步更新排除明细与徽章。
+2. 脚本逐个检查上游来源的有效规则数量。校验通过后，先合并各地区规则，再移除 Ads 完全重叠项，完成去重和排序后生成子域名例外。最后按发布文件更新[规则统计](Rule/rule-statistics.json)、排除明细与徽章。
 3. 全部校验通过后，只有 `Rule/` 内容发生变化才会**自动提交并推送**。成功后上传两种类型的订阅文件，测试、合并或推送失败时跳过上传。订阅链接指向 `main` 分支，更新后无需更换地址。
 
 同一分支的工作流串行执行，正在运行的任务会继续完成。队列只保留最新的待运行任务，轮到它时检出该分支的最新版本，包含上一轮发布结果。不同分支互不阻塞。
