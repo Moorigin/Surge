@@ -38,6 +38,7 @@
 
 ```ini
 [Rule]
+AND,((DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads.list),(NOT,((DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads_Exclude.list)))),REJECT
 RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/HTTPDNS.list,REJECT
 RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Hong_Kong.list,🇭🇰HKG,extended-matching
 RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Japan.list,🇯🇵JPN,extended-matching
