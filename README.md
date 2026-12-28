@@ -60,7 +60,7 @@ AND,((DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Doma
 Ads 合并以下两个来源，统一去重、排序，并按来源分别检查规则数量降幅。
 
 - [AWAvenue Ads Rule](https://github.com/TG-Twilight/AWAvenue-Ads-Rule) 的 [Surge 域名集](https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Surge.list)（[GPLv3](https://github.com/TG-Twilight/AWAvenue-Ads-Rule/blob/main/LICENSE)）
-- [Sukka's Reject Ruleset](https://ruleset.skk.moe/) 的 [Reject Base 域名集](https://ruleset.skk.moe/List/domainset/reject.conf)（上游标注 AGPL 3.0），涵盖广告、跟踪和挖矿域名。Action 从 [Sukka 官方 GitHub 镜像](https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/domainset/reject.conf) 下载。
+- [Sukka's Ruleset](https://ruleset.skk.moe/) 的 [Reject Base 域名集](https://ruleset.skk.moe/List/domainset/reject.conf)（上游标注 AGPL 3.0），涵盖广告、跟踪和挖矿域名。Action 从 [Sukka 官方 GitHub 镜像](https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/domainset/reject.conf) 下载。
 
 其他标签的域名集按 `Rule/Domain_Set/<label>.list` 单独订阅，不需要广告例外规则。
 
