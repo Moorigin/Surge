@@ -27,7 +27,8 @@
 
 | 标签 | 规则示例 | 订阅地址 |
 | --- | --- | --- |
-| HTTPDNS | 常见 HTTPDNS 服务器的域名、IPv4 和 IPv6 网段 | [HTTPDNS.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/HTTPDNS.list) |
+| Ads | AWAvenue Ads Rule、Sukka's Reject Ruleset | [Ads.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads.list) |
+| HTTPDNS | 常见HTTPDNS服务器的域名、IPv4和IPv6网段 | [HTTPDNS.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/HTTPDNS.list) |
 | 中国大陆 | 国内服务、国内CDN、chnroutes2国内IP段 | [Mainland_China.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_China.list) |
 | 香港 | Supercell、Charles Schwab、Longbridge | [Hong_Kong.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Hong_Kong.list) |
 | 日本 | DLsite、DMM、Melonbooks | [Japan.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Japan.list) |
@@ -46,31 +47,7 @@ RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_Chi
 
 各地区单独生成，不跨地区去重。按 [Surge 的匹配顺序](https://manual.nssurge.com/rules/overview.html)，先命中的规则决定策略。需要例外时，可在订阅前添加更具体的规则。
 
-### HTTPDNS 自定义规则和排除规则
-
-HTTPDNS 使用 [VirgilClyne/GetSomeFries 的 HTTPDNS.Block.list](https://raw.githubusercontent.com/VirgilClyne/GetSomeFries/main/ruleset/HTTPDNS.Block.list)。上游同时包含域名和 IP 规则，`format: auto` 将它们合并到 [Rule/HTTPDNS.list](Rule/HTTPDNS.list)。
-
-在 [Config/rule-sources.yaml](Config/rule-sources.yaml) 的 `custom_rules` 和 `exclude` 下分别找到 `HTTPDNS: []`，按需替换对应的空列表。以下示例未启用。
-
-```yaml
-custom_rules:
-  HTTPDNS:
-    - "DOMAIN,dns.example.com"
-    - "DOMAIN-SUFFIX,resolver.example.org"
-    - "IP-CIDR,192.0.2.10/32,no-resolve"
-    - "IP-CIDR6,2001:db8::10/128,no-resolve"
-
-exclude:
-  HTTPDNS:
-    - "DOMAIN,httpdns.alicdn.com"
-    - "IP-CIDR,203.107.1.0/24,no-resolve"
-```
-
-- **添加拦截**时，在 `custom_rules.HTTPDNS` 中写完整规则，省略策略名。裸域名会进入独立的 DOMAIN-SET。当前来源的 `no_resolve: true` 只处理上游 IP 规则，自定义 IP 规则需要自行写入 `no-resolve`。
-- **移除规则**时，在 `exclude.HTTPDNS` 中复制订阅中的完整条目，包括 IP 规则的 `no-resolve`。排除同时作用于 HTTPDNS 上游和自定义规则。当前 HTTPDNS 未启用网段拆分，排除单个 IP 无法从更大的网段中扣除该地址。
-- 排除仅影响 HTTPDNS 列表。域名仍可能命中其他后缀规则或 Ads 订阅。如需撤销配置，将相应列表恢复为 `HTTPDNS: []`。
-
-### DOMAIN-SET 订阅
+### Ads
 
 **广告拦截和例外**使用 [Ads.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads.list) 和 [Ads_Exclude.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads_Exclude.list)。在 Surge 的 `[Rule]` 中，用下面这一行**替换原来的单独 Ads 拦截规则**，放在各地区分流规则之前。保留旧的 `DOMAIN-SET,…/Ads.list,REJECT` 会导致例外域名再次被拦截。
 
@@ -148,6 +125,30 @@ exclude:
 手动排除优先处理。脚本将仍与拦截范围重叠的手动例外和自动例外合并到 `Ads_Exclude.list`，去掉重复项和已被上级例外覆盖的子项。相同例外只计为手动例外。`Ads_Exclude` 由脚本生成，无需在 `sources` 中添加。
 
 **清空手动例外**时，将 `exclude` 下的 Ads 恢复为 `Ads: []`，自动例外仍然生效。如需同时关闭两种自动处理，将 `options.ads_auto_exclude` 设为 `[]`。没有生效的例外时，Action 仍会发布 `Ads_Exclude.list`，用一个 [保留的 .invalid 域名](https://www.rfc-editor.org/rfc/rfc6761.html#section-6.4) 作精确占位，避免空文件并替换旧例外。占位项不匹配 Ads，文件头和徽章均计为 0。无需更改上面的逻辑规则。
+
+### HTTPDNS
+
+HTTPDNS 使用 [VirgilClyne/GetSomeFries 的 HTTPDNS.Block.list](https://raw.githubusercontent.com/VirgilClyne/GetSomeFries/main/ruleset/HTTPDNS.Block.list)。上游同时包含域名和 IP 规则，`format: auto` 将它们合并到 [Rule/HTTPDNS.list](Rule/HTTPDNS.list)。
+
+在 [Config/rule-sources.yaml](Config/rule-sources.yaml) 的 `custom_rules` 和 `exclude` 下分别找到 `HTTPDNS: []`，按需替换对应的空列表。以下示例未启用。
+
+```yaml
+custom_rules:
+  HTTPDNS:
+    - "DOMAIN,dns.example.com"
+    - "DOMAIN-SUFFIX,resolver.example.org"
+    - "IP-CIDR,192.0.2.10/32,no-resolve"
+    - "IP-CIDR6,2001:db8::10/128,no-resolve"
+
+exclude:
+  HTTPDNS:
+    - "DOMAIN,httpdns.alicdn.com"
+    - "IP-CIDR,203.107.1.0/24,no-resolve"
+```
+
+- **添加拦截**时，在 `custom_rules.HTTPDNS` 中写完整规则，省略策略名。裸域名会进入独立的 DOMAIN-SET。当前来源的 `no_resolve: true` 只处理上游 IP 规则，自定义 IP 规则需要自行写入 `no-resolve`。
+- **移除规则**时，在 `exclude.HTTPDNS` 中复制订阅中的完整条目，包括 IP 规则的 `no-resolve`。排除同时作用于 HTTPDNS 上游和自定义规则。当前 HTTPDNS 未启用网段拆分，排除单个 IP 无法从更大的网段中扣除该地址。
+- 排除仅影响 HTTPDNS 列表。域名仍可能命中其他后缀规则或 Ads 订阅。如需撤销配置，将相应列表恢复为 `HTTPDNS: []`。
 
 ## 在 rule-sources.yaml 中维护规则
 
