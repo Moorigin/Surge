@@ -1,0 +1,44 @@
+{
+  "Ads": {
+    "rule_set": 0,
+    "domain_set": 153129,
+    "duplicates": 0,
+    "total": 153129
+  },
+  "Ads_Exclude": {
+    "rule_set": 0,
+    "domain_set": 0,
+    "duplicates": 0,
+    "total": 0
+  },
+  "HTTPDNS": {
+    "rule_set": 64,
+    "domain_set": 0,
+    "duplicates": 0,
+    "total": 64
+  },
+  "Hong_Kong": {
+    "rule_set": 58,
+    "domain_set": 0,
+    "duplicates": 0,
+    "total": 58
+  },
+  "Japan": {
+    "rule_set": 41,
+    "domain_set": 0,
+    "duplicates": 0,
+    "total": 41
+  },
+  "Mainland_China": {
+    "rule_set": 8038,
+    "domain_set": 0,
+    "duplicates": 0,
+    "total": 8038
+  },
+  "United_States": {
+    "rule_set": 71,
+    "domain_set": 0,
+    "duplicates": 0,
+    "total": 71
+  }
+}
