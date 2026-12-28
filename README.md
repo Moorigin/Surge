@@ -11,7 +11,7 @@
 [![美国规则数](Rule/badges/United_States.svg)](Rule/rule-statistics.json)
 [![HTTPDNS 规则数](Rule/badges/HTTPDNS.svg)](Rule/rule-statistics.json)
 [![广告规则数](Rule/badges/Ads.svg)](Rule/rule-statistics.json)
-[![广告例外数](Rule/badges/Ads_Exclude.svg)](Rule/Domain_Set/Ads_Exclude.list)
+[![广告例外数](Rule/badges/Ads_Exclude.svg)](Rule/rule-statistics.json)
 [![广告自动排除数](Rule/badges/Ads_Auto_Exclude.svg)](Rule/Ads_Auto_Exclude.json)
 
 本仓库按标签合并上游规则和自定义规则，生成可供 Surge 订阅的 `.list` 文件。各地区、Ads 和 HTTPDNS 均可独立订阅，使用哪个策略由你的 Surge 配置决定。
