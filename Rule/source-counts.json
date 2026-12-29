@@ -1,11 +1,11 @@
 {
   "Ads": {
     "https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/domainset/reject.conf": {
-      "count": 152855,
+      "count": 155714,
       "format": "domain-set"
     },
     "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Surge.list": {
-      "count": 996,
+      "count": 1014,
       "format": "domain-set"
     }
   },
@@ -137,7 +137,7 @@
       "format": "rule-set"
     },
     "https://raw.githubusercontent.com/misakaio/chnroutes2/master/chnroutes.txt": {
-      "count": 3860,
+      "count": 3857,
       "format": "rule-set"
     }
   },
