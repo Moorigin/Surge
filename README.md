@@ -31,8 +31,8 @@
 
 ```ini
 [Rule]
-AND,((DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads.list),(NOT,((DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads_Exclude.list)))),REJECT
-RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/HTTPDNS.list,REJECT
+AND,((DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads.list,extended-matching),(NOT,((DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads_Exclude.list,extended-matching)))),REJECT,pre-matching
+RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/HTTPDNS.list,REJECT,extended-matching,pre-matching
 RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Hong_Kong.list,🇭🇰HKG,extended-matching
 RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Japan.list,🇯🇵JPN,extended-matching
 RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/United_States.list,🇺🇸LAX,extended-matching
@@ -46,7 +46,7 @@ RULE-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Mainland_Chi
 **广告拦截和例外**使用 [Ads.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads.list) 和 [Ads_Exclude.list](https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads_Exclude.list)。在 Surge 的 `[Rule]` 中，用下面这一行**替换原来的单独 Ads 拦截规则**，放在各地区分流规则之前。保留旧的 `DOMAIN-SET,…/Ads.list,REJECT` 会导致例外域名再次被拦截。
 
 ```ini
-AND,((DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads.list),(NOT,((DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads_Exclude.list)))),REJECT
+AND,((DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads.list,extended-matching),(NOT,((DOMAIN-SET,https://raw.githubusercontent.com/Moorigin/Surge/main/Rule/Domain_Set/Ads_Exclude.list,extended-matching)))),REJECT,pre-matching
 ```
 
 这条 [Surge 逻辑规则](https://manual.nssurge.com/rules/logical.html) 仅在域名命中 Ads 且未命中例外时执行 `REJECT`。命中例外时继续匹配后续规则，不强制直连。首次设置或修改例外后，请在 Surge 中刷新这两个域名集。
