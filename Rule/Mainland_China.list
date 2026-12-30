@@ -1,7 +1,7 @@
 # label: Mainland_China
-# count: 8032
+# count: 8036
 # build: merge_rules.py
-# generated: 2026-12-29T23:00:08.084706Z
+# generated: 2026-12-30T23:53:09.831229Z
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc31.ourdvsss.com
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc3s.ourdvsss.com
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc3z.ourdvsss.com
@@ -51,6 +51,7 @@ DOMAIN,3geauymtsgrzdnqbofa5dy.ourdvsss.com
 DOMAIN,3geauymtsgrzdrcbzfahue.ourdvsss.com
 DOMAIN,3geauymtsgrzdrcbzfahuk.ourdvsss.com
 DOMAIN,4go41hcjtgazdoctqge4o.ourdvsss.com
+DOMAIN,api.deepseek.com
 DOMAIN,app.jianguoyun.com
 DOMAIN,app.viayoo.com
 DOMAIN,apple-events.akamaized.net
@@ -2366,6 +2367,7 @@ DOMAIN-SUFFIX,huaxiong.com
 DOMAIN-SUFFIX,huayi.cn
 DOMAIN-SUFFIX,huayiweibo.com
 DOMAIN-SUFFIX,huayiyuan.com
+DOMAIN-SUFFIX,huazhu.com
 DOMAIN-SUFFIX,huihui.cn
 DOMAIN-SUFFIX,hukeck.com
 DOMAIN-SUFFIX,hukecs.com
@@ -2423,12 +2425,14 @@ DOMAIN-SUFFIX,hwht.com
 DOMAIN-SUFFIX,hwlchain.com
 DOMAIN-SUFFIX,hwmap.cn
 DOMAIN-SUFFIX,hwocloud.com
+DOMAIN-SUFFIX,hworld.com
 DOMAIN-SUFFIX,hwpan.com
 DOMAIN-SUFFIX,hwtelcloud.com
 DOMAIN-SUFFIX,hwtrip.com
 DOMAIN-SUFFIX,hwwt8.com
 DOMAIN-SUFFIX,hycdn.cn
 DOMAIN-SUFFIX,hycdn.com
+DOMAIN-SUFFIX,hypergryph.com
 DOMAIN-SUFFIX,i-book.com
 DOMAIN-SUFFIX,i-book.net
 DOMAIN-SUFFIX,i4.cn

@@ -1,11 +1,11 @@
 {
   "Ads": {
     "https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/domainset/reject.conf": {
-      "count": 156333,
+      "count": 156696,
       "format": "domain-set"
     },
     "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Surge.list": {
-      "count": 1014,
+      "count": 1025,
       "format": "domain-set"
     }
   },
@@ -29,11 +29,11 @@
   },
   "Mainland_China": {
     "https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/non_ip/domestic.conf": {
-      "count": 928,
+      "count": 933,
       "format": "rule-set"
     },
     "https://raw.githubusercontent.com/SukkaLab/ruleset.skk.moe/master/List/non_ip/domestic_cdn.conf": {
-      "count": 140,
+      "count": 145,
       "format": "rule-set"
     },
     "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/115/115.list": {
