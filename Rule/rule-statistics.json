@@ -1,9 +1,9 @@
 {
   "Ads": {
     "rule_set": 0,
-    "domain_set": 156998,
+    "domain_set": 157033,
     "duplicates": 0,
-    "total": 156998
+    "total": 157033
   },
   "Ads_Exclude": {
     "rule_set": 0,
@@ -30,10 +30,10 @@
     "total": 41
   },
   "Mainland_China": {
-    "rule_set": 8036,
+    "rule_set": 8035,
     "domain_set": 0,
     "duplicates": 0,
-    "total": 8036
+    "total": 8035
   },
   "United_States": {
     "rule_set": 71,
